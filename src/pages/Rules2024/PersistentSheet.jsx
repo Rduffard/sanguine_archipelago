@@ -1,15 +1,17 @@
 import { choiceTitle, displayName } from '../../game/creator/choiceLabels';
 import { ResourceBar, SectionTabs, GameButton } from '../../game/ui/GameUI';
 import CharacterPreview from '../../game/scene/CharacterPreview';
-import { defaultAppearance } from '../../game/scene/appearance';
 import './CharacterSheet.css';
 import './CharacterDossier.css';
-import { lazy, Suspense, useEffect, useState } from "react";
+import './PrintableCharacter.css';
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
 import { request } from "../../lib/api";
+import PrintableCharacter from './PrintableCharacter';
 import PersistentResources from "./PersistentResources";
 import PersistentEquipment from "./PersistentEquipment";
+import EquipmentTransfer from './EquipmentTransfer';
 import AbilityActions from './AbilityActions';
 import CastingTurnControls from './CastingTurnControls';
 import {PendingContingency} from './ContingencyControls';
@@ -74,6 +76,7 @@ export default function PersistentSheet({ editing = false }) {
   const [preview, setPreview] = useState(null);
   const [callingId, setCallingId] = useState("corsair");
   const [details, setDetails] = useState({ name: "", notes: "",pronouns:'',appearance:'',portraitUrl:'' });
+  const rebuildPanel = useRef(null);
   const base = `/archipelago/characters/${characterId}`;
   const headers = { Authorization: `Bearer ${token}` };
   useEffect(() => {
@@ -125,7 +128,9 @@ export default function PersistentSheet({ editing = false }) {
   if (!character || !rules) return <main><p role="alert">{error || "Loading character."}</p></main>;
   const summary = character.rulesSummary;
   const state = character.rulesRuntime;
-  if(character.permissions?.isOwner===false)return <main className="page-shell rules-2024 character-creation"><h1>GM review: {character.name}</h1><CastingTurnControls character={character} busy={busy||Boolean(pendingCommand)} onCommand={command}/><PendingContingency character={character} rules={rules} busy={busy||Boolean(pendingCommand)} onCommand={command}/><CommandError message={error} fieldPath={errorDetails?.fieldPath} conflict={errorDetails?.status===409} busy={busy} onRefresh={refreshConflict}/><OperationResult result={operationResult}/><CharacterAuthorityControls character={character} rules={rules} busy={busy||Boolean(pendingCommand)} onCommand={command}/><RebuildControls key={'rebuild-'+characterId} character={character} rules={rules} busy={busy||Boolean(pendingCommand)} onCommand={command}/><AuditHistory key={characterId} loadPage={cursor=>request(`${base}/commands?limit=20${cursor?'&cursor='+encodeURIComponent(cursor):''}`,{headers})} revision={character.documentRevision}/><RulesSummary summary={summary} rules={rules} title="Character sheet" equipment={character.equipment}/></main>;
+  const transfer = <EquipmentTransfer key={characterId} character={character} rules={rules} token={token}
+    busy={busy || Boolean(pendingCommand)} onCommand={command} />;
+  if(character.permissions?.isOwner===false)return <main className="page-shell rules-2024 character-creation"><h1>GM review: {character.name}</h1><CastingTurnControls character={character} busy={busy||Boolean(pendingCommand)} onCommand={command}/><PendingContingency character={character} rules={rules} busy={busy||Boolean(pendingCommand)} onCommand={command}/><CommandError message={error} fieldPath={errorDetails?.fieldPath} conflict={errorDetails?.status===409} busy={busy} onRefresh={refreshConflict}/><OperationResult result={operationResult}/>{transfer}<CharacterAuthorityControls character={character} rules={rules} busy={busy||Boolean(pendingCommand)} onCommand={command}/><RebuildControls key={'rebuild-'+characterId} character={character} rules={rules} busy={busy||Boolean(pendingCommand)} onCommand={command}/><AuditHistory key={characterId} loadPage={cursor=>request(`${base}/commands?limit=20${cursor?'&cursor='+encodeURIComponent(cursor):''}`,{headers})} revision={character.documentRevision}/><RulesSummary summary={summary} rules={rules} title="Character sheet" equipment={character.equipment}/></main>;
   const lineage = rules.creation.lineages?.find(entry => entry.id === summary.lineage?.id)?.name;
   const callingEntry = rules.callings.find(entry => entry.id === character.calling);
   const calling = callingEntry?.name;
@@ -136,11 +141,15 @@ export default function PersistentSheet({ editing = false }) {
   const background = rules.creation.backgrounds.find(entry => entry.id === character.rulesLedger.creation?.backgroundId)?.name;
   const movement = Object.entries(summary.movement).filter(([, speed]) => typeof speed === 'number' && speed > 0);
   return <main className="sa-sheet rules-2024 character-creation">
+    <PrintableCharacter character={character} rules={rules} identity={[lineage, calling, ...paths, origin, background]} />
     <div className="sa-sheet__hero">
-      <CharacterPreview appearance={{ ...defaultAppearance, lineageId: summary.lineage?.id ?? null }}
-        key={characterId} portraitUrl={character.portraitUrl} showIdentity={false} deferScene />
+      <CharacterPreview appearance={{ lineageId: summary.lineage?.id }}
+        key={characterId} name={character.name} portraitUrl={character.portraitUrl} showIdentity={false} deferScene />
       <header className="sa-sheet__identity">
-        <GameButton to="/characters">Your roster</GameButton>
+        <div className="sa-sheet__identity-tools">
+          <GameButton to="/characters">Your roster</GameButton>
+          <GameButton onClick={() => window.print()}>Print sheet</GameButton>
+        </div>
         <p className="sa-sheet__calling">{[lineage, calling, ...paths].filter(Boolean).join(' · ')} · Level {summary.totalLevel}</p>
         <h1>{character.name}</h1>
         <p>{[origin, background, character.pronouns].filter(Boolean).join(' · ')}</p>
@@ -153,6 +162,7 @@ export default function PersistentSheet({ editing = false }) {
           {character.equipment?.guard != null && <div><dt>Guard</dt><dd>{character.equipment.guard}</dd></div>}
           {summary.initiative && <div><dt>Initiative</dt><dd>{summary.initiative.modifier >= 0 ? '+' : ''}{summary.initiative.modifier}</dd></div>}
           <div><dt>Training bonus</dt><dd>+{summary.trainingBonus}</dd></div>
+          {summary.size && <div><dt>Size</dt><dd>{displayName(summary.size)}{summary.spaceFeet && ` · ${summary.spaceFeet} ft square`}</dd></div>}
           {movement.map(([mode, speed]) => <div key={mode}><dt>{displayName(mode)} speed</dt><dd>{speed} ft</dd></div>)}
         </dl>
         <div className="sa-sheet__readiness">
@@ -196,10 +206,11 @@ export default function PersistentSheet({ editing = false }) {
         </fieldset>
       </form>}
     </div>
-    <details><summary>Character management and activity</summary>
+    <RebuildControls key={character.rulesLedger.revision} panelRef={rebuildPanel} character={character} rules={rules}
+      busy={busy || Boolean(pendingCommand)} onCommand={command} />
+    <details><summary>Character management</summary>
       <CharacterAuthorityControls character={character} rules={rules} busy={busy || Boolean(pendingCommand)} onCommand={command} />
-      <RebuildControls key={'rebuild-' + characterId} character={character} rules={rules} busy={busy || Boolean(pendingCommand)} onCommand={command} />
-      <AuditHistory key={characterId} loadPage={cursor => request(base + '/commands?limit=20' + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''), { headers })} revision={character.documentRevision} />
+      <details><summary>Command history and diagnostics</summary><AuditHistory key={characterId} loadPage={cursor => request(base + '/commands?limit=20' + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''), { headers })} revision={character.documentRevision} /></details>
     </details>
     <LineageSummary lineage={summary.lineage} state={state} rules={rules} />
     </section>
@@ -234,6 +245,10 @@ export default function PersistentSheet({ editing = false }) {
           {!attack.requiresTwoHandGrip && <AttackRecords character={character} weapon={attack}
             busy={busy||Boolean(pendingCommand)} onCommand={command}/>}
         </li>)}</ul> : <p>Equip a weapon to see its attack and damage here.</p>}
+      {!summary.animalForm && <details className="sa-unarmed">
+        <summary>Unarmed Strike</summary>
+        <AttackRecords unarmed character={character} busy={busy||Boolean(pendingCommand)} onCommand={command} />
+      </details>}
       <GameButton onClick={() => setSection('Inventory')}>Manage equipped gear</GameButton>
     </section>
     <div className="sa-combat-workspace__abilities">
@@ -270,6 +285,7 @@ export default function PersistentSheet({ editing = false }) {
     <section className="sa-dossier sa-dossier--inventory" hidden={activeSection !== "Inventory"} aria-label="Inventory">
     <h2>Inventory</h2>
     <PersistentEquipment expanded character={character} rules={rules} busy={busy||Boolean(pendingCommand)} onCommand={command}/>
+      {transfer}
     </section>
     <section hidden={activeSection !== "Checks"} aria-label="Checks">
       <RulesSummary summary={summary} rules={rules} title="Attributes and skills" equipment={character.equipment} playerChecks />
@@ -294,7 +310,11 @@ export default function PersistentSheet({ editing = false }) {
       Character level {i + 1}: {rules.callings.find(c => c.id === level.callingId)?.name}.
       {Object.entries(level.choices ?? {}).map(([key, value]) => <p key={key}>{choiceTitle(key)}{Array.isArray(value) && value.every(item => typeof item === 'string') ? ' · ' + value.map(id => displayName(id, rules)).join(', ') : typeof value === 'string' ? ' · ' + displayName(value, rules) : ''}</p>)}
     </li>)}</ol></details>
-    <button disabled={busy} onClick={() => { setError(''); request(base, { headers }).then(setCharacter).catch(e => setError(e.message)); }}>Reload saved character</button>
+    {!character.campaignId&&<GameButton onClick={()=>{
+      selectSection('Journal');
+      if(rebuildPanel.current) rebuildPanel.current.open=true;
+      requestAnimationFrame(()=>rebuildPanel.current?.querySelector('summary')?.focus());
+    }}>Rebuild or reverse advancement</GameButton>}
     </div>
     <fieldset disabled={busy || Boolean(pendingCommand) || summary.totalLevel >= maximumCharacterLevel}>
       <legend>Advancement</legend>
@@ -303,6 +323,10 @@ export default function PersistentSheet({ editing = false }) {
         <header className="sa-advancement-preview">
           <h3>Level {preview.totalLevel} preview</h3>
           <p>{preview.decisionsComplete ? 'Ready to review and save' : 'Complete the required choices below'}</p>
+          <dl>
+            <div><dt>Maximum Health</dt><dd>{summary.health.max} → {preview.health.max}</dd></div>
+            <div><dt>Training bonus</dt><dd>+{summary.trainingBonus} → +{preview.trainingBonus}</dd></div>
+          </dl>
           <details><summary>Full character preview</summary>
             <RulesSummary summary={preview} rules={rules} title="Proposed next level" />
             <LineageSummary lineage={preview.lineage} rules={rules} headingId="advancement-lineage" />
@@ -313,7 +337,9 @@ export default function PersistentSheet({ editing = false }) {
           onChange={lineageForm => act("preview", { ...event, lineageForm }, true)} />}
         {preview.requiredChoices[0] && preview.requiredChoices[0].key !== 'lineageForm' && <RequiredChoice key={preview.requiredChoices[0].id}
           choice={preview.requiredChoices[0]} rules={rules}
-          initialSelected={['prepared','cantrips'].includes(preview.requiredChoices[0].key)?summary.spellcasting[callingId]?.[preview.requiredChoices[0].key]??[]:[]}
+          tiles={preview.requiredChoices[0].key==='mastery'}
+          initialSelected={preview.requiredChoices[0].key==='mastery'?summary.weaponMastery:
+            ['prepared','cantrips'].includes(preview.requiredChoices[0].key)?summary.spellcasting[callingId]?.[preview.requiredChoices[0].key]??[]:[]}
           onChange={changes => act("preview", { ...event, choices: { ...event.choices, ...changes } }, true)} />}
         {preview.requiredChoices[0]?.key==='prepared'&&callingId==='tidecaller'&&<p>Your existing eligible preparations are selected. Fill the new places; you may replace at most one previously prepared spell on this level.</p>}
         {preview.decisionsComplete&&<AdvancementReplacements before={summary} preview={preview} event={event} rules={rules} busy={busy}

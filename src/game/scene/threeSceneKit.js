@@ -9,6 +9,8 @@ export {
   Group,
   HemisphereLight,
   IcosahedronGeometry,
+  InstancedMesh,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,

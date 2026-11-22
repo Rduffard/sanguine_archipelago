@@ -1,4 +1,5 @@
 import engineFeats from '@crossworld/sanguine-engine/feats';
+import { toolExamples } from './choiceLabels.js';
 
 const { magicInitiateChoices, magicInitiateSpells } = engineFeats;
 
@@ -36,7 +37,7 @@ export function lineageFeatFields(feat, rules) {
     key: 'training', label: 'Additional Training', count: 3,
     options: [
       ...rules.skills.map(skill => ({ id: 'skill:' + skill.id, name: skill.name })),
-      ...asOptions(rules.creation.tools).map(tool => ({ ...tool, id: 'tool:' + tool.id })),
+      ...asOptions(rules.creation.tools).map(tool => ({ ...tool, id: 'tool:' + tool.id, description: toolExamples[tool.id] })),
     ],
   }];
   if (feat.id !== 'magic-initiate') return [];

@@ -7,7 +7,7 @@ function resourceSummary(track) {
   return `${track.current} / ${track.max}`
 }
 
-function CharacterRoster({ characters = [], limit, createPath = "/characters/new" }) {
+function CharacterRoster({ characters = [], limit, createPath = "/characters/new", renderActions }) {
   characters = characters ?? []
   const visibleCharacters = typeof limit === 'number' ? characters.slice(0, limit) : characters
   const hiddenCount = Math.max(characters.length - visibleCharacters.length, 0)
@@ -24,7 +24,8 @@ function CharacterRoster({ characters = [], limit, createPath = "/characters/new
   return (
     <div className="roster-list">
       {visibleCharacters.map((character) => (
-        <Link key={character._id} className="roster-item" to={`/characters/${character._id}`}>
+        <div key={character._id}>
+        <Link className="roster-item" to={`/characters/${character._id}`}>
           <div>
             <h3>{character.name}</h3>
             <p>
@@ -36,6 +37,8 @@ function CharacterRoster({ characters = [], limit, createPath = "/characters/new
             <span>Level {character.progression?.rank} · SRD 5.2.1</span>
           </div>
         </Link>
+        {renderActions?.(character)}
+        </div>
       ))}
 
       {hiddenCount ? (

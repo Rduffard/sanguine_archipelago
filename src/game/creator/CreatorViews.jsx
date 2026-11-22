@@ -17,7 +17,14 @@ export function FeatureCards({ calling, future = false }) {
   const rows = future ? calling.progression.slice(1) : calling.progression.slice(0, 1);
   const features = row => row.features.map((feature, index) =>
     <RuleDetails key={index} title={feature.rules[0]?.name ?? feature.name}>
-      {feature.rules.map((rule, ruleIndex) => <p key={ruleIndex}>{rule.description}</p>)}
+      {feature.rules[0]?.name === 'Spellcasting' && row.spellcasting && <dl className="sa-review">
+        <div><dt>Prepared spells</dt><dd>{row.spellcasting.preparedCount}</dd></div>
+        <div><dt>Spell slots</dt><dd>{row.spellcasting.slots.flatMap((count, index) =>
+          count ? [count + ' level ' + (index + 1)] : []).join(' · ')}</dd></div>
+      </dl>}
+      <details><summary>Full rules</summary>
+        {feature.rules.map((rule, ruleIndex) => <p key={ruleIndex}>{rule.description}</p>)}
+      </details>
     </RuleDetails>);
   return <div className="sa-feature-list">{rows.filter(row => row.features.length).map(row =>
     future ? <details key={row.callingLevel}>

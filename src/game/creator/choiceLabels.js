@@ -42,12 +42,28 @@ export const skillExamples = {
   survival: 'Follow tracks or find a route through the wild.',
 };
 
+export const toolExamples = {
+  'thieves-tools': 'Pick locks and disarm traps.',
+  'herbalism-kit': 'Identify useful plants and prepare remedies.',
+  'navigators-tools': 'Plot courses and track your position.',
+  'carpenters-tools': 'Shape wood and work on doors, containers, and structures.',
+  'masons-tools': 'Inspect and work with stone or brick.',
+  'smiths-tools': 'Shape and mend metal gear.',
+  'tinkers-tools': 'Assemble and repair small mechanisms.',
+  'poisoners-kit': 'Handle and prepare poisons safely.',
+  'calligraphers-supplies': 'Work with fine lettering and identify writing.',
+  'musical-instrument': 'Perform with your chosen instrument.',
+  'gaming-set': 'Play or assess a game using the chosen set.',
+};
+
 export function displayName(id, rules) {
   if (!id) return '';
   if (id === 'thieves-cant') return "Thieves' Cant";
   if (/[A-Z]/.test(id[0])) return id;
   if (id.startsWith('language:')) {
-    const origin = rules?.creation?.origins.find(entry => entry.id === id.slice(9));
+    const language = rules?.regionalLanguages?.find(entry => entry.id === id);
+    if (language) return language.name;
+    const origin = rules?.creation?.origins?.find(entry => entry.id === id.slice(9));
     if (origin) return origin.name;
     id = id.slice(9);
   }

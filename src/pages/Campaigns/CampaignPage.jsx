@@ -44,10 +44,25 @@ export default function CampaignPage({mode}){
     try{
       const headers={Authorization:`Bearer ${token}`};
       if(action==='register'){
-        await request(`${path}/characters/${fields.get('characterId')}`,{method:'PUT',headers});
+        const source=loaded.characters.find(character=>character._id===fields.get('characterId'));
+        const result=await request(path+'/characters/'+source._id,{
+          method:'PUT',headers,body:JSON.stringify({
+            expectedSourceRevision:source.documentRevision,
+            adaptStartingLevel:fields.has('adaptStartingLevel'),
+          }),
+        });
         form.reset();
         setRefresh(value=>value+1);
-        setNotice('Character registered. The campaign GM can authorize its next milestone from the character sheet.');
+        setNotice(result.admissionState==='pending' ? 'Campaign copy submitted for GM approval.' :
+          result.admissionState==='rejected' ? 'This admission was rejected. See the decision below.' :
+          'Campaign character ready. Its resources start fresh, and the GM can authorize its next milestone.');
+      }else if(action==='decide-admission'){
+        const decision=event.nativeEvent.submitter?.value;
+        await request(path+'/characters/'+fields.get('characterId')+'/admission',{
+          method:'POST',headers,body:JSON.stringify({decision,reason:fields.get('reason')}),
+        });
+        setRefresh(value=>value+1);
+        setNotice(decision==='approve'?'Campaign character approved.':'Campaign character rejected.');
       }else if(action==='host-session'||action==='join-session'){
         const host=action==='host-session';
         const session=await request(`${path}/sessions${host?'':'/join'}`,{method:'POST',headers,
@@ -58,7 +73,9 @@ export default function CampaignPage({mode}){
       }else{
         const creating=action==='create';
         const campaign=await request(creating?campaignsPath:`${campaignsPath}/join`,{
-          method:'POST',headers,body:JSON.stringify(creating?{name:fields.get('name'),description:fields.get('description')}:{inviteCode:fields.get('inviteCode')}),
+          method:'POST',headers,body:JSON.stringify(creating?{name:fields.get('name'),description:fields.get('description'),
+            ...(fields.get('startingLevel') && {startingLevel:Number(fields.get('startingLevel'))}),
+            requireAdmissionApproval:fields.has('requireAdmissionApproval')}:{inviteCode:fields.get('inviteCode')}),
         });
         navigate(`/campaigns/${campaign._id}`);
       }
@@ -77,6 +94,8 @@ export default function CampaignPage({mode}){
       <fieldset disabled={busy}>
         <label>Campaign name <input name="name" minLength={2} maxLength={100} required/></label>
         <label>Description <textarea name="description" maxLength={2000}/></label>
+        <label>Required starting level <input name="startingLevel" type="number" min={1} max={20} /></label>
+        <label><input type="checkbox" name="requireAdmissionApproval" /> Require GM approval</label>
         <button type="submit">Create campaign</button>
       </fieldset>
     </form>}
@@ -100,14 +119,36 @@ export default function CampaignPage({mode}){
       {data.characters.length?<ul>{data.characters.map(character=><li key={character._id}><Link to={`/characters/${character._id}`}>{character.name}</Link> · {character.calling}</li>)}</ul>:<p>No characters registered yet.</p>}
       {data.status==='active'&&<form onSubmit={event=>submit(event,'register')}>
         <fieldset disabled={busy||!available.length}>
-          <legend>Register your character</legend>
-          <label>Unassigned character <select name="characterId" defaultValue="" required>
-            <option value="">Choose a character</option>{available.map(character=><option key={character._id} value={character._id}>{character.name}</option>)}
+          <legend>Create a campaign copy</legend>
+          {data.startingLevel && <p>Required starting level {data.startingLevel}.</p>}
+          {data.requireAdmissionApproval && !data.canGM && <p>The GM reviews your copy before it becomes playable.</p>}
+          <p>The copy begins with the personal character’s level and gear, with fresh resources.</p>
+          <label>Personal character <select name="characterId" defaultValue="" required>
+            <option value="">Choose a character</option>{available.map(character=><option key={character._id} value={character._id}>{character.name} · Level {character.progression?.rank}</option>)}
           </select></label>
-          <button type="submit">Register character</button>
+          {data.startingLevel && <label><input type="checkbox" name="adaptStartingLevel" />
+            Use level {data.startingLevel} for the campaign copy if my personal character is higher</label>}
+          <button type="submit">Create campaign copy</button>
         </fieldset>
         {!available.length&&<p><Link to="/characters/new">Create a character</Link> or open your roster.</p>}
       </form>}
+      {!!data.admissions?.length && <section aria-label="Character admissions">
+        <h2>Character admissions</h2>
+        {data.admissions.map(candidate => <article key={candidate._id}>
+          <h3>{candidate.name}</h3>
+          <p>{candidate.campaignAdmission.state==='pending'?'Pending review':'Rejected'}</p>
+          {candidate.campaignAdmission.reason && <p>{candidate.campaignAdmission.reason}</p>}
+          {data.canGM && candidate.campaignAdmission.state==='pending' &&
+            <form onSubmit={event=>submit(event,'decide-admission')}>
+              <fieldset disabled={busy}>
+                <input type="hidden" name="characterId" value={candidate._id} />
+                <label>Decision reason <input name="reason" required maxLength={500} /></label>
+                <button type="submit" value="approve">Approve</button>
+                <button type="submit" value="reject">Reject</button>
+              </fieldset>
+            </form>}
+        </article>)}
+      </section>}
       <h2>Campaign sessions</h2>
       {loaded.sessions.length?<ul>{loaded.sessions.map(session=><li key={session._id}>
         {session.name} · {session.status}{session.joined?' · joined':''}{session.host&&<> · Room code <code>{session.roomCode}</code></>}

@@ -129,6 +129,25 @@
 
 .sa-quarters__scene { inset: 0; position: absolute; z-index: -1; }
 
+.sa-quarters__backdrop {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 42% 52%;
+  position: absolute;
+}
+
+.sa-quarters__scene .sa-scene__fallback > span {
+  background: #171113e8;
+  color: var(--sa-ink);
+  justify-self: center;
+  max-width: min(24rem, 85%);
+  padding: .4rem .65rem;
+  position: relative;
+  text-align: center;
+}
+
 .sa-scene__canvas { inset: 0; position: absolute; }
 
 .sa-scene__canvas canvas { display: block; height: 100%; width: 100%; }
@@ -148,9 +167,11 @@
 
 .sa-scene__fallback {
   align-items: center;
+  align-content: center;
   background: radial-gradient(ellipse at 50% 25%, #385360, #22252c 60%, #17161b);
   color: var(--sa-muted);
   display: grid;
+  gap: 0.8rem;
   inset: 0;
   justify-items: center;
   padding: 1.5rem;
@@ -241,6 +262,28 @@
 .sa-creator input { accent-color: var(--sa-gold); }
 .sa-status--error { color: #ffc8bf; }
 .sa-preview .sa-scene { background: radial-gradient(ellipse, #405159, #1d2026 70%); height: clamp(16rem, 31vw, 25rem); }
+.sa-preview__placeholder {
+  align-content: center;
+  display: grid;
+  gap: .8rem;
+  justify-items: center;
+  padding: .75rem;
+}
+.sa-preview__monogram {
+  align-items: center;
+  aspect-ratio: 1;
+  background: #171e25;
+  border: 1px solid #8d7357;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 4px #171e25, inset 0 0 0 5px #8d73576b;
+  color: var(--sa-gold);
+  display: grid;
+  font: 600 clamp(1rem, 3vw, 2rem) var(--sa-heading);
+  justify-items: center;
+  padding: .4rem;
+  width: 3em;
+}
+.sa-preview__portrait { object-fit: cover; width: 100%; }
 .sa-preview__rotation { align-items: center; display: flex; gap: 0.75rem; justify-content: center; }
 .sa-preview__rotation output { min-width: 6rem; text-align: center; }
 .sa-tooltip { position: relative; }

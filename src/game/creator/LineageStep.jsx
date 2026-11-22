@@ -31,7 +31,7 @@ export default function LineageStep({ rules, lineage, values, onSelect, onChange
     {lineage && <div className="sa-lineage-details">
       <h3>Starting traits</h3>
       <p>{size && title(size) + ' '}{title(lineage.type)}</p>
-      {fields.some(field => field.key === 'size') && <p>Small and Medium characters each normally occupy one square. Size matters when a rule compares creature sizes.</p>}
+      {fields.some(field => field.key === 'size') && <p>Small and Medium creatures each occupy one 5-foot square and use the same carry and lift limits. Small creatures can grapple up to Medium size. Medium creatures can grapple up to Large size. Your Lineage determines movement.</p>}
       <ul>{lineage.traits.map(trait => <li key={trait.id}><RuleDetails title={trait.name} tooltip>{lineageTraitText(trait)}</RuleDetails></li>)}</ul>
       <p>{Object.entries({ ...lineage.movement, walk: heritage?.walk ?? lineage.movement.walk })
         .map(([mode, speed]) => `${title(mode)} ${speed} ft`).join(' · ')}</p>
@@ -45,7 +45,7 @@ export default function LineageStep({ rules, lineage, values, onSelect, onChange
         Object.entries(form.movement).map(([mode, speed]) => title(mode) + ' ' + speed + ' ft').join(', ')}.</p>}
       {lineage.choices?.formId && <p>Choose a level-one form. More forms become available as you advance.</p>}
       {(lineage.choices?.skill || lineage.choices?.skills || lineage.choices?.originFeat) &&
-        <p>Choose additional Lineage Training or feats during Training.</p>}
+        <p>Choose your Lineage feat alongside Background grants. Pick additional skills and feat options during Training.</p>}
       {fields.map(({ key, ...field }) => <ChoiceField key={key} {...field}
         value={values[key]} onChange={value => onChange(key, value)} />)}
     </div>}

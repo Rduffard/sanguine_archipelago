@@ -3,13 +3,15 @@ import { useNavigate } from 'react-router-dom';
 import { GameButton } from './ui/GameUI';
 import SceneCanvas from './scene/SceneCanvas';
 import { buildQuarters } from './scene/quarters';
+import quartersBackdrop from './scene/captains-quarters.webp';
 
 export default function QuartersPage() {
   const navigate = useNavigate();
   const select = useCallback(to => navigate(to), [navigate]);
   return <main className="sa-quarters">
     <SceneCanvas build={buildQuarters} onSelect={select} className="sa-quarters__scene"
-      fallback="3D scene unavailable. Use the quarters menu below." />
+      fallback="Using the still view. Use the quarters menu to navigate."
+      backdrop={<img className="sa-quarters__backdrop" src={quartersBackdrop} alt="" width="1280" height="800" />} />
     <header className="sa-quarters__title">
       <p>Sanguine Archipelago</p>
       <h1>Captain’s Quarters</h1>

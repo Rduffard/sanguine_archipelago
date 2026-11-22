@@ -1,39 +1,47 @@
 import {useState} from 'react';
 import {purchaseQuote} from '@crossworld/sanguine-engine/equipment/commerce';
 import {ammunitionMatches} from '@crossworld/sanguine-engine/equipment/ammunition';
-import {equipmentSlots,equipmentSlotEligible} from '@crossworld/sanguine-engine/equipment/loadout-rules';
+import {equipmentGripError,equipmentSlots,equipmentSlotEligible} from '@crossworld/sanguine-engine/equipment/loadout-rules';
+import carriedItemGroups from './carriedItemGroups';
 
 export default function PersistentEquipment({character,rules,busy,onCommand,expanded=false}){
   const [definitionId,setDefinitionId]=useState(rules.equipment.items[0].id);
   const [gearSearch, setGearSearch] = useState('');
+  const [consumablesOnly, setConsumablesOnly] = useState(false);
   const [quantity,setQuantity]=useState(1),[mergeTarget,setMergeTarget]=useState('');
   const [presetName,setPresetName]=useState(''),[scrollSpell,setScrollSpell]=useState('');
   const [weaponId,setWeaponId]=useState(''),[ammunitionId,setAmmunitionId]=useState(''),[actionId,setActionId]=useState(''),[actionType,setActionType]=useState('attack');
   const {inventory,loadout,equipment}=character;
   const definition=id=>rules.equipment.items.find(d=>d.id===id);
   const label=item=>item.customName||definition(item.definitionId)?.name;
-  const equipped=id=>['armor','mainHand','offHand'].some(s=>loadout[s]===id);
+  const equipped=id=>['armor','mainHand','offHand'].some(s=>loadout[s]===id) ||
+    inventory.some(item=>item.instanceId===id && item.worn);
   const purchase=definition(definitionId);
   const ranged=equipment.attacks.filter(a=>a.weapon.ammunitionType),weapon=ranged.find(a=>a.instanceId===weaponId)??ranged[0];
   const ammunition=inventory.filter(item=>item.definitionId&&ammunitionMatches(weapon?.weapon,definition(item.definitionId)));
   const ammo=ammunition.find(i=>i.instanceId===ammunitionId)??ammunition[0];
-  function equip(slot,value){onCommand('equipment.equip',{loadout:{...loadout,[slot]:value||null}});}
-  const worn = inventory.filter(item => equipped(item.instanceId));
-  const carried = new Map();
-  for (const item of inventory.filter(item => !equipped(item.instanceId))) {
-    const d = definition(item.definitionId);
-    const key = d && !d.magic && d.purchaseScrollLevel === undefined && !item.customName && item.chargesCurrent === undefined
-      ? 'definition:' + item.definitionId : 'instance:' + item.instanceId;
-    const group = carried.get(key) ?? [];
-    group.push(item);
-    carried.set(key, group);
+  const heldDefinition=id=>definition(inventory.find(item=>item.instanceId===id)?.definitionId);
+  const mainHand=heldDefinition(loadout.mainHand);
+  const offHand=heldDefinition(loadout.offHand);
+  function equip(slot,value){
+    const next={...loadout,[slot]:value||null};
+    const main=heldDefinition(next.mainHand);
+    const off=heldDefinition(next.offHand);
+    if(slot==='mainHand'&&main?.hands===2&&!off) next.grip='two';
+    if(equipmentGripError(next.grip,main,off)) next.grip='one';
+    onCommand('equipment.equip',{loadout:next});
   }
-  const shownGear = Array.from(carried).filter(([, items]) =>
-    label(items[0])?.toLowerCase().includes(gearSearch.trim().toLowerCase()));
+  const worn = inventory.filter(item => equipped(item.instanceId));
+  const carried = carriedItemGroups(inventory.filter(item => !equipped(item.instanceId)), definition);
+  const shownGear = Array.from(carried).filter(([, items]) => {
+    const item = items[0], entry = definition(item.definitionId);
+    return (!consumablesOnly || entry?.consumable || entry?.ammunitionType || item.chargesCurrent !== undefined)
+      && label(item)?.toLowerCase().includes(gearSearch.trim().toLowerCase());
+  });
   const renderItem = item => {const d=definition(item.definitionId),stackable=!d||d.stackable;
         return <li key={item.instanceId}><strong>{label(item)}</strong> × {item.quantity}{item.chargesCurrent!==undefined?' — '+item.chargesCurrent+' charges':''}
-          {(d?.description || !equipped(item.instanceId)) && <details><summary>Inspect {label(item)}</summary>
-          {d?.description && <p>{d.description}</p>}
+          {(d?.description || item.notes || !equipped(item.instanceId)) && <details><summary>Inspect {label(item)}</summary>
+          {d?.description && <p>{d.description}</p>}{item.notes && <p>{item.notes}</p>}
           {!equipped(item.instanceId)&&(item.chargesCurrent!==undefined||!d||d.consumable||d.ammunitionType)&&<button disabled={!Number.isSafeInteger(quantity)||quantity<1||quantity>item.quantity} onClick={()=>onCommand('equipment.consume',{instanceId:item.instanceId,quantity})}>Use {label(item)}</button>}
           {stackable&&!equipped(item.instanceId)&&item.quantity>1&&<button disabled={!Number.isSafeInteger(quantity)||quantity<1||quantity>=item.quantity} onClick={()=>onCommand('equipment.split',{instanceId:item.instanceId,quantity})}>Split {label(item)}</button>}
           {stackable&&!equipped(item.instanceId)&&<button disabled={!mergeTarget||mergeTarget===item.instanceId} onClick={()=>onCommand('equipment.merge',{from:item.instanceId,to:mergeTarget})}>Merge into selected stack</button>}
@@ -53,15 +61,29 @@ export default function PersistentEquipment({character,rules,busy,onCommand,expa
       {equipmentSlots.map(slot=><label key={slot}>{slot==='armor'?'Armor':slot==='mainHand'?'Main hand':'Off hand'}
         <select value={loadout[slot]||''} onChange={e=>equip(slot,e.target.value)}><option value="">None</option>
           {inventory.filter(item=>equipmentSlotEligible(slot,definition(item.definitionId)))
-            .map(item=><option key={item.instanceId} value={item.instanceId}>{label(item)}</option>)}
+            .map(item=>{
+              const candidate=definition(item.definitionId);
+              const conflict=slot==='mainHand'
+                ? (item.instanceId===loadout.offHand?'Already in the off hand':equipmentGripError('one',candidate,offHand))
+                : slot==='offHand'
+                  ? (item.instanceId===loadout.mainHand?'Already in the main hand':equipmentGripError('one',mainHand,candidate))
+                  : null;
+              return <option key={item.instanceId} value={item.instanceId} disabled={Boolean(conflict)}>
+                {label(item)}{conflict&&' · '+conflict}
+              </option>;
+            })}
         </select></label>)}
-      <label>Grip <select value={loadout.grip} onChange={e=>onCommand('equipment.equip',{loadout:{...loadout,grip:e.target.value}})}><option value="one">One hand</option><option value="two">Two hands</option></select></label>
+      <label>Grip <select value={loadout.grip} onChange={e=>onCommand('equipment.equip',{loadout:{...loadout,grip:e.target.value}})}><option value="one">One hand</option><option value="two" disabled={Boolean(equipmentGripError('two',mainHand,offHand))}>Two hands</option></select></label>
       <section className="sa-inventory-section"><h3>Equipped</h3>
         {worn.length ? <ul className="sa-inventory-items">{worn.map(renderItem)}</ul> : <p>Use the slots above to equip carried gear.</p>}
       </section>
       </div>
       <section className="sa-inventory-section sa-armory__hold"><h3>Carried gear <small>{carried.size}</small></h3>
         {carried.size > 0 && <label>Find carried gear <input type="search" value={gearSearch} onChange={event => setGearSearch(event.target.value)} /></label>}
+        {carried.size > 0 && <label className="sa-armory__filter">
+          <input type="checkbox" checked={consumablesOnly} onChange={event => setConsumablesOnly(event.target.checked)} />
+          Consumables, ammunition, and charges
+        </label>}
         <label>Quantity to buy, consume or split <input type="number" min={1} max={100000} value={quantity} onChange={e=>setQuantity(Number(e.target.value))}/></label>
         {shownGear.length ? <ul className="sa-inventory-items">{shownGear.map(([key, items]) =>
           items.length === 1 ? renderItem(items[0]) : <li key={key}><details>

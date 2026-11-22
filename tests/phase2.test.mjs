@@ -59,6 +59,7 @@ const Utility = await component('UtilityControls'),
   Objects = await component('ObjectUseControls'),
   Errors = await component('CommandError');
 const Resources = await component('PersistentResources');
+const Printable = await component('PrintableCharacter');
 
 test('sheet buttons submit effect selectors and typed Measured Sacrifice', async () => {
   const hooks = {
@@ -1012,8 +1013,9 @@ test('Arcane Recovery previews the restored slot and spent use without mutating 
   const proposal = renderToStaticMarkup(React.createElement(Rest, {
     summary, state, draft: { type: 'short-rest', recoverSlots: [1] },
   }));
-  assert.ok(proposal.includes('Spell slots after rest L1 ' + summary.spellSlots[0]));
-  assert.ok(proposal.includes('Arcane Recovery 1 → 0'));
+  assert.ok(proposal.includes('Level 1 spell slots</th><td>' + (summary.spellSlots[0] - 1) +
+    '</td><td>' + summary.spellSlots[0]));
+  assert.ok(proposal.includes('Arcane Recovery</th><td>1</td><td>0'));
   assert.deepEqual(state, before);
 });
 test('Cinder controls expose distinct Grand Battery areas, target overlap, tools, costs and exemption limit', () => {
@@ -1219,3 +1221,32 @@ for (const [callingId, pathId] of [
     assert.equal(JSON.stringify(b.character), before);
   });
 }
+
+test('print sheet includes saved combat, spells, gear, and notes without command history', () => {
+  const fixture = build('doctor', 3, 'field-surgeon');
+  const { build: buildCharacter, decorate } = createRequire(import.meta.url)(
+    '../../crossworld_backend/src/modules/archipelago/characters/persistence'
+  );
+  const [firstLevel, ...additionalLevels] = fixture.ledger.levels;
+  const character = decorate(buildCharacter({
+    name: 'Mara Keel', notes: 'Chart the shoals.', creation: fixture.ledger.creation,
+    attributes: fixture.ledger.baseAttributes, firstLevel, additionalLevels,
+  }, { equip: true }));
+  character.inventory = character.inventory.filter(item => item.definitionId !== 'rations');
+  character.inventory.push(
+    { instanceId: 'plain-rations-first', definitionId: 'rations', quantity: 2 },
+    { instanceId: 'plain-rations-second', definitionId: 'rations', quantity: 3, notes: '' },
+    { instanceId: 'marked-rations', definitionId: 'rations', quantity: 4, notes: 'For the night watch' },
+  );
+  character.rulesRuntime.preparations.doctor = ['cure-wounds'];
+  const html = renderToStaticMarkup(React.createElement(Printable, {
+    character, rules: rules.blueprint, identity: ['Doctor', 'Field Surgeon'],
+  }));
+  for (const text of ['Mara Keel', 'Level 3', 'Guard', 'Saving throws', 'Mace', 'Prepared', 'Chart the shoals.'])
+    assert.ok(html.toLowerCase().includes(text.toLowerCase()), text);
+  assert.match(html, /Walk \d+ ft/);
+  assert.match(html, /Rations \u00d7 5/);
+  assert.match(html, /Rations \u00d7 4 \(For the night watch\)/);
+  assert.match(html, /<p>Prepared Cure Wounds<\/p>/);
+  assert.doesNotMatch(html, /operationId|documentRevision|command history|<button|heavy armor removes calling speed bonuses/i);
+});

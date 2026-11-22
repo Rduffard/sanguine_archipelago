@@ -9,7 +9,7 @@ export default function FolioControls({character,rules,busy,onCommand}){
   const memory=folioRebuildCandidates({prepared:state.preparations.shipwright??[],alwaysPrepared:casting.alwaysPrepared,
     memorized:state.folioMemory??[],unavailable:state.folioUnavailable??[]});
   const timing={startedAt:Date.parse(start+'Z'),completedAt:Date.parse(end+'Z'),confirmed};
-  return <section className="character-creation__surface" aria-label="Engineering folio"><h2>Engineering folio</h2><p>Available: {casting.folio.map(id=>rules.spells.find(s=>s.id===id)?.name).join(', ')||'None'}.</p>
+  return <section className="character-creation__surface" aria-label="Engineering Folio"><h2>Engineering Folio</h2><p>Spells recorded in the Folio: {casting.folio.map(id=>rules.spells.find(s=>s.id===id)?.name).join(', ')||'None'}.</p>
     <fieldset disabled={busy}>
       <label>GM-recorded discovery <select value={discovery} onChange={e=>setDiscovery(e.target.value)}><option value="">Choose approved source</option>{sources.map(d=><option key={d.discoveryId+'|'+d.spellId} value={d.discoveryId+'|'+d.spellId}>{d.discoveryId}: {rules.spells.find(s=>s.id===d.spellId)?.name}</option>)}</select></label>
       <label>Transcription start (UTC) <input type="datetime-local" value={start} onChange={e=>setStart(e.target.value)}/></label>

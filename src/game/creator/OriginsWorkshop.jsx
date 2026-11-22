@@ -31,7 +31,7 @@ export function FeatInspector({ feat }) {
   </article>;
 }
 
-export function FeatWorkshop({ entries, value, onChange }) {
+export function FeatWorkshop({ entries, value, onChange, selectOnClick = false }) {
   const [inspected, setInspected] = useState(value);
   const feat = entries.find(entry => entry.id === inspected) ??
     entries.find(entry => entry.id === value) ?? entries[0];
@@ -40,7 +40,10 @@ export function FeatWorkshop({ entries, value, onChange }) {
       {entries.map(entry => {
         const [sigil, identity, benefit] = featPresentation[entry.id] ?? ['◇'];
         return <button key={entry.id} type="button" className="sa-origin-option" aria-pressed={feat?.id === entry.id}
-          onClick={() => setInspected(entry.id)}>
+          onClick={() => {
+            setInspected(entry.id);
+            if (selectOnClick && !entry.unavailable && entry.id !== value) onChange(entry.id);
+          }}>
           <span className="sa-origin-sigil" aria-hidden="true">{sigil}</span>
           <span><strong>{entry.name}</strong><small>{identity}</small><small>{benefit}</small>
             {entry.id === value && <small className="sa-origin-status">Selected</small>}
@@ -51,7 +54,7 @@ export function FeatWorkshop({ entries, value, onChange }) {
     {feat && <div>
       <FeatInspector feat={feat} />
       <div className="sa-feat-select">
-        {feat.unavailable ? <p>{feat.unavailable}</p> :
+        {feat.unavailable ? <p>{feat.unavailable}</p> : !selectOnClick &&
           <button type="button" className="sa-button" disabled={feat.id === value}
             onClick={() => onChange(feat.id)}>{feat.id === value ? feat.name + ' selected' : 'Choose ' + feat.name}</button>}
       </div>

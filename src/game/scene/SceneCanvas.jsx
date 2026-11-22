@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-export default function SceneCanvas({ build, onSelect, data, className = '', fallback, transparent = false }) {
+export default function SceneCanvas({ build, onSelect, data, className = '', fallback, backdrop, transparent = false }) {
   const host = useRef(null);
   const display = useRef({ data, update: null });
 
@@ -14,7 +14,8 @@ export default function SceneCanvas({ build, onSelect, data, className = '', fal
     const element = host.current;
     const displayState = display.current;
     const controller = new AbortController();
-    let renderer, world, observer, frame;
+    let renderer, world, observer;
+    let currentTarget = null;
     const timeout = window.setTimeout(() => setStatus('unavailable'), 8000);
 
     async function start() {
@@ -26,7 +27,7 @@ export default function SceneCanvas({ build, onSelect, data, className = '', fal
         renderer.toneMapping = three.ACESFilmicToneMapping;
         world = build(three);
         element.append(renderer.domElement);
-        const { scene, camera, targets = [], resize, animate } = world;
+        const { scene, camera, targets = [], resize } = world;
         const draw = () => renderer.render(scene, camera);
         if (world.update) {
           displayState.update = next => { world.update(next); draw(); };
@@ -55,19 +56,17 @@ export default function SceneCanvas({ build, onSelect, data, className = '', fal
         }
         const options = { signal: controller.signal };
         if (onSelect) {
-          element.addEventListener('pointermove', event => {
-            const target = hit(event);
+          function highlight(target) {
+            if (target === currentTarget) return;
+            currentTarget?.userData.highlight(false);
             element.style.cursor = target ? 'pointer' : '';
             element.dataset.target = target?.userData.label ?? '';
-            for (const entry of targets) entry.userData.highlight(target === entry);
+            target?.userData.highlight(true);
+            currentTarget = target;
             draw();
-          }, options);
-          element.addEventListener('pointerleave', () => {
-            element.style.cursor = '';
-            element.dataset.target = '';
-            for (const entry of targets) entry.userData.highlight(false);
-            draw();
-          }, options);
+          }
+          element.addEventListener('pointermove', event => highlight(hit(event)), options);
+          element.addEventListener('pointerleave', () => highlight(null), options);
           element.addEventListener('click', event => {
             const target = hit(event);
             if (target) onSelect(target.userData.to);
@@ -75,28 +74,12 @@ export default function SceneCanvas({ build, onSelect, data, className = '', fal
         }
         renderer.domElement.addEventListener('webglcontextlost', event => {
           event.preventDefault();
-          cancelAnimationFrame(frame);
           setStatus('unavailable');
         }, options);
         renderer.domElement.addEventListener('webglcontextrestored', () => {
           layout();
-          if (animate && !motion.matches) frame = requestAnimationFrame(tick);
           setStatus('ready');
         }, options);
-        const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-        function tick(time) {
-          animate(time / 1000);
-          draw();
-          frame = requestAnimationFrame(tick);
-        }
-        if (animate) {
-          const syncMotion = () => {
-            cancelAnimationFrame(frame);
-            if (!motion.matches) frame = requestAnimationFrame(tick);
-          };
-          motion.addEventListener('change', syncMotion, options);
-          syncMotion();
-        }
         layout();
         setStatus('ready');
       } catch {
@@ -111,12 +94,13 @@ export default function SceneCanvas({ build, onSelect, data, className = '', fal
       window.clearTimeout(timeout);
       displayState.update = null;
       observer?.disconnect();
-      cancelAnimationFrame(frame);
       const geometries = new Set();
       const materials = new Set();
-      world?.scene.traverse(({ geometry, material }) => {
+      world?.scene.traverse(object => {
+        const { geometry, material } = object;
         if (geometry) geometries.add(geometry);
         if (material) for (const entry of [material].flat()) materials.add(entry);
+        if (object.isInstancedMesh) object.dispose();
       });
       geometries.forEach(geometry => geometry.dispose());
       materials.forEach(material => material.dispose());
@@ -131,7 +115,8 @@ export default function SceneCanvas({ build, onSelect, data, className = '', fal
   return <div className={`sa-scene ${className}`}>
     <div className="sa-scene__canvas" ref={host} aria-hidden="true" />
     {status !== 'ready' && <div className="sa-scene__fallback" role="status">
-      {status === 'loading' ? 'Loading 3D scene…' : fallback}
+      {backdrop}
+      <span>{status === 'loading' ? 'Loading 3D scene…' : fallback}</span>
     </div>}
   </div>;
 }

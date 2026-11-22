@@ -2,17 +2,17 @@ import { sceneGeometry } from './geometry.js';
 
 export function buildQuarters(three) {
   const scene = new three.Scene();
-  scene.background = new three.Color(0x345769);
+  scene.background = new three.Color(0x243f56);
   scene.fog = new three.FogExp2(0x628b93, 0.023);
   const camera = new three.PerspectiveCamera(43, 1, 0.1, 100);
   const { material, box, mesh, arch } = sceneGeometry(three);
   const wood = [0x442420, 0x513027, 0x60392b, 0x382321].map(color => material(color));
   const trim = material(0x291b1a);
-  const brass = material(0xa77740, { metalness: 0.48 });
+  const brass = material(0xa77740, { metalness: 0.28 });
   const crimson = material(0x711f2c);
   const parchment = material(0xcdaf79);
   const ocean = material(0x22677b, { roughness: 0.36 });
-  scene.add(new three.HemisphereLight(0xb9d4ec, 0x844a2e, 1.45));
+  scene.add(new three.HemisphereLight(0xa9c6d8, 0x744231, 1.35));
   const daylight = new three.DirectionalLight(0x9ed9ef, 1.25);
   daylight.position.set(-2, 6, -7);
   scene.add(daylight);
@@ -21,9 +21,31 @@ export function buildQuarters(three) {
   const moon = new three.MeshBasicMaterial({ color: 0xffe0ab, fog: false });
   mesh(scene, new three.SphereGeometry(1.5, 20, 12), moon, -8, 6, -47);
 
-  for (let index = 0; index < 25; index++) {
-    box(scene, wood[index % wood.length], (index - 12) * 0.52, -0.09, 0, 0.51, 0.18, 12);
+  function fixedBoxes(parent, placements) {
+    const groups = new Map();
+    for (const [surface, ...placement] of placements) {
+      if (!groups.has(surface)) groups.set(surface, []);
+      groups.get(surface).push(placement);
+    }
+    const geometry = new three.BoxGeometry(1, 1, 1);
+    for (const [surface, entries] of groups) {
+      const batch = new three.InstancedMesh(geometry, surface, entries.length);
+      entries.forEach(([x, y, z, width, height, depth], index) => {
+        const transform = new three.Matrix4().makeScale(width, height, depth).setPosition(x, y, z);
+        batch.setMatrixAt(index, transform);
+      });
+      parent.add(batch);
+    }
   }
+  const furniture = [];
+  for (let index = 0; index < 25; index++) {
+    furniture.push([wood[index % wood.length], (index - 12) * 0.52, -0.09, 0, 0.51, 0.18, 12]);
+  }
+  const carpet = material(0x4a1525);
+  furniture.push([carpet, 0, 0.017, -0.3, 7.55, 0.035, 4.88]);
+  const thread = material(0xb17a48);
+  for (const x of [-3.58, 3.58]) furniture.push([thread, x, 0.04, -0.3, 0.055, 0.012, 4.62]);
+  for (const z of [-2.59, 1.99]) furniture.push([thread, 0, 0.04, z, 7.2, 0.012, 0.055]);
 
   // The stern bulkhead has actual apertures through which the sea can be seen.
   const wall = new three.Shape();
@@ -46,7 +68,7 @@ export function buildQuarters(three) {
   mesh(scene, new three.ShapeGeometry(wall, 24), wood[1], 0, 0, -5);
   for (const x of [-6.4, 6.4]) {
     for (let row = 0; row < 13; row++) {
-      box(scene, wood[row % 4], x, 0.2 + row * 0.39, 0, 0.25, 0.38, 10.2);
+      furniture.push([wood[row % 4], x, 0.2 + row * 0.39, 0, 0.25, 0.38, 10.2]);
     }
   }
   for (const z of [-4.6, -2.1, 0.4, 2.9]) box(scene, trim, 0, 4.8, z, 12.8, 0.33, 0.38);
@@ -65,6 +87,8 @@ export function buildQuarters(three) {
   scene.add(table);
   const tabletop = material(0x674232);
   box(table, tabletop, 0, 1.16, 0, 3.9, 0.19, 2.22);
+  box(table, brass, 0, 1.105, 0, 3.94, 0.035, 2.26);
+  box(table, trim, 0, 0.98, 0, 3.62, 0.19, 1.92);
   for (const x of [-1.7, 1.7]) for (const z of [-0.87, 0.87]) {
     box(table, trim, x, 0.54, z, 0.24, 1.08, 0.24);
     box(table, brass, x, 0.14, z, 0.26, 0.06, 0.26);
@@ -77,6 +101,12 @@ export function buildQuarters(three) {
     island.scale.z = 0.65;
   }
   mesh(table, new three.TorusGeometry(0.19, 0.025, 8, 20), brass, 1.54, 1.33, 0.71).rotation.x = Math.PI / 2;
+  box(table, crimson, 1.48, 1.34, -0.58, 0.38, 0.14, 0.55).rotation.y = 0.18;
+  box(table, parchment, 1.48, 1.337, -0.58, 0.35, 0.09, 0.57).rotation.y = 0.18;
+  for (const x of [-1.5, 1.2]) {
+    mesh(table, new three.CylinderGeometry(0.15, 0.15, 0.67, 8), parchment, x, 1.43, -0.75).rotation.z = Math.PI / 2;
+    mesh(table, new three.CylinderGeometry(0.155, 0.155, 0.06, 8), crimson, x, 1.43, -0.75).rotation.z = Math.PI / 2;
+  }
 
   const mirror = new three.Group();
   mirror.position.set(-3.52, 0.19, -2.83);
@@ -112,27 +142,28 @@ export function buildQuarters(three) {
     scene.add(light);
     return light;
   }
-  const lights = [lantern(-4.7, 3.45, -3.96, 19), lantern(3.7, 3.48, -3.69, 22), lantern(-0.1, 4.04, -0.9, 25)];
+  lantern(-4.7, 3.45, -3.96, 19);
+  lantern(3.7, 3.48, -3.69, 22);
+  lantern(-0.1, 4.04, -0.9, 25);
   box(scene, trim, -0.1, 4.52, -0.9, 0.035, 0.67, 0.035);
   for (let shelf = 0; shelf < 3; shelf++) {
-    box(scene, trim, 5.25, 0.38 + shelf * 0.58, -2.75, 1.4, 0.1, 0.59);
+    furniture.push([trim, 5.25, 0.38 + shelf * 0.58, -2.75, 1.4, 0.1, 0.59]);
     for (let book = 0; book < 8; book++) {
-      box(scene, [crimson, wood[2], ink, parchment][book % 4], 4.68 + book * 0.149,
-        0.65 + shelf * 0.58, -2.72, 0.12, 0.32 + book % 3 * 0.05, 0.27);
+      furniture.push([[crimson, wood[2], ink, parchment][book % 4], 4.68 + book * 0.149,
+        0.65 + shelf * 0.58, -2.72, 0.12, 0.32 + book % 3 * 0.05, 0.27]);
     }
   }
+  fixedBoxes(scene, furniture);
   return {
     scene, camera, targets: [mirror, table],
     resize(aspect) {
       camera.aspect = aspect;
-      camera.fov = aspect < 1.1 ? 53 : 43;
-      camera.position.set(-0.36, 2.71, aspect < 1.1 ? 8.5 : 6.15);
-      camera.lookAt(-0.32, 2.12, -3);
+      // Keep the mirror and table in the same composition on portrait displays.
+      const horizontalFov = 0.97;
+      camera.fov = Math.max(36, 2 * Math.atan(Math.tan(horizontalFov / 2) / aspect) * 180 / Math.PI);
+      camera.position.set(-4.7, 3.54, 7.25);
+      camera.lookAt(-0.22, 1.86, -1.75);
       camera.updateProjectionMatrix();
-    },
-    animate(time) {
-      sea.position.y = -1.35 + Math.sin(time * 0.65) * 0.1;
-      lights.forEach((light, index) => { light.intensity = 20 + index * 2 + Math.sin(time * (3 + index)) * 0.7; });
     },
   };
 }

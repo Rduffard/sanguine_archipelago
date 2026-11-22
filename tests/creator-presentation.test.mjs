@@ -25,6 +25,9 @@ test('kit display combines duplicate item quantities without changing inventory 
 test('language labels keep established origin names and punctuation', () => {
   const rules = { creation: { origins: [{ id: 'yuma-core', name: 'Yuma' }] } };
   assert.equal(displayName('language:yuma-core', rules), 'Yuma');
+  assert.equal(displayName('language:yuma-core', {
+    ...rules, regionalLanguages: [{ id: 'language:yuma-core', name: 'Yuma regional speech' }],
+  }), 'Yuma regional speech');
   assert.equal(displayName('common-sign-language', rules), 'Common Sign Language');
   assert.equal(displayName('thieves-cant', rules), "Thieves' Cant");
   assert.equal(displayName("Dungeoneer's Pack"), "Dungeoneer's Pack");

@@ -18,6 +18,7 @@ export default function AbilityActions({summary,state,busy,onCommand}){
   const [passers,setPassers]=useState(''),[width,setWidth]=useState(10),[height,setHeight]=useState(5),[bend,setBend]=useState(false);
   const [credit,setCredit]=useState(1),[project,setProject]=useState(''),[projectKind,setProjectKind]=useState('repair');
   const [checkId,setCheckId]=useState(''),[checkTotal,setCheckTotal]=useState(0),[checkDC,setCheckDC]=useState(10),[extraAction,setExtraAction]=useState('attack');
+  const [surgeConfirmed,setSurgeConfirmed]=useState(false);
   const [saveAttribute,setSaveAttribute]=useState('resolve'),[originalRoll,setOriginalRoll]=useState(1),[damageType,setDamageType]=useState('radiant'),[sear,setSear]=useState(true);
   const [touchConditions,setTouchConditions]=useState([]),[allocations,setAllocations]=useState({});
   const options=summary.abilityOptions??[];
@@ -57,7 +58,7 @@ export default function AbilityActions({summary,state,busy,onCommand}){
     if(['burden','uncanny-dodge'].includes(option.handler))parameters.incomingDamage=amount;
     if(option.handler==='spark-damage')parameters.damageType=damageType;
     if(option.handler==='turn-undead')parameters.sear=searUnlocked&&sear;
-    if(option.handler==='action-surge')parameters.extraAction=extraAction;
+    if(option.handler==='action-surge')Object.assign(parameters,{extraAction,confirmed:surgeConfirmed});
     if(['barrier','barrier-hour'].includes(option.handler))Object.assign(parameters,{passers:passers.split(',').map(s=>s.trim()).filter(Boolean),widthFeet:width,heightFeet:height,bend});
     if(option.handler==='impossible-operation')Object.assign(parameters,{bodyIntact:confirmed,consent:confirmed,deathSeconds:seconds});
     if(option.handler==='path-action'&&option.featureId==='path:iron-covenant:take-the-burden:15')parameters.incomingDamage=amount;
@@ -83,9 +84,6 @@ export default function AbilityActions({summary,state,busy,onCommand}){
       {options.some(o=>o.handler==='stroke-luck')&&<label>Original failed d20 <input type="number" min={1} max={20} value={originalRoll} onChange={e=>setOriginalRoll(Number(e.target.value))}/></label>}
       {options.some(o=>o.handler==='spark-damage')&&<label>Divine Spark damage type <select value={damageType} onChange={e=>setDamageType(e.target.value)}><option value="radiant">Radiant</option><option value="necrotic">Necrotic</option></select></label>}
       {options.some(o=>o.handler==='turn-undead')&&searUnlocked&&<label><input type="checkbox" checked={sear} onChange={e=>setSear(e.target.checked)}/>Sear Undead: roll Radiant damage against failed saves without ending Turn Undead</label>}
-      {options.some(o=>o.handler==='action-surge')&&<>{state.ownerTurn?.open?<p>Action Surge uses your recorded turn: {state.ownerTurn.id}.</p>:!state.inCombat&&<label>Action Surge turn ID <input value={turn} onChange={e=>setTurn(e.target.value)} maxLength={100}/></label>}
-        <label>Additional action <select value={extraAction} onChange={e=>setExtraAction(e.target.value)}>{actionSurgeAdditionalActions.map(id=><option key={id} value={id}>{id}</option>)}</select></label>
-        <p>Confirm this is your turn. Action Surge grants one additional non-Magic action, at most once per turn.</p></>}
       {hasGhost&&<><label>Stable object or wreck ID <input value={objectId} onChange={e=>setObjectId(e.target.value)} maxLength={100}/></label>
         {options.some(o=>o.handler==='salvage')&&<label>Completed minutes salvaging the wreck <input type="number" min={10} step={1} value={salvageMinutes} onChange={e=>setSalvageMinutes(e.target.value)}/></label>}
         <label>Object's missing Health for Ghost Patch <input type="number" min={1} value={objectMissingHealth} onChange={e=>setObjectMissingHealth(e.target.value)}/></label>
@@ -104,13 +102,23 @@ export default function AbilityActions({summary,state,busy,onCommand}){
         <h3>{timing}</h3>
         {group.map(option=>{
         const insufficient=Boolean(firstMissingAbilityCost(option.costs,state.pools));
-        const unavailable=insufficient||option.available===false;
+        const isSurge=option.handler==='action-surge';
+        const surgeReady=surgeConfirmed&&(state.ownerTurn?.open||(!state.inCombat&&turn.trim()));
+        const unavailable=insufficient||option.available===false||(isSurge&&!surgeReady);
         const unavailableReason=insufficient?'Insufficient resources':option.unavailableReason;
         const costLabel = option.costs.map(c => c.amount + ' ' + displayName(c.poolId.split(':').at(-1))).join(', ');
         return <details key={option.id}><summary>{option.name}{costLabel && <small> · {costLabel}</small>}
           {unavailable && <small> · {unavailableReason || 'Unavailable'}</small>}</summary><p>{option.description}</p>
           {option.completionRules&&<p>{option.completionRules}</p>}
           {!['measured-charge','grand-battery'].includes(option.handler)&&<AbilityPreview option={option}/>}
+            {isSurge&&<fieldset><legend>Additional action this turn</legend>
+              {state.ownerTurn?.open?<p>Using your recorded turn.</p>:state.inCombat?<p>Wait for the GM to open your turn.</p>:
+                <label>Table turn ID <input value={turn} onChange={e=>setTurn(e.target.value)} maxLength={100}/></label>}
+              <label>Additional action <select value={extraAction} onChange={e=>setExtraAction(e.target.value)}>
+                {actionSurgeAdditionalActions.map(id=><option key={id} value={id}>{displayName(id)}</option>)}
+              </select></label>
+              <label><input type="checkbox" checked={surgeConfirmed} onChange={e=>setSurgeConfirmed(e.target.checked)}/>This is my turn</label>
+            </fieldset>}
           <p>{option.costs.length?option.costs.map(c=>`${c.amount} ${displayName(c.poolId.split(':').at(-1))} (${state.pools[c.poolId]??0} remaining)`).join('; '):'No resource cost.'}</p>
           {!['measured-charge','grand-battery','squall','broker-credit','sacred','nimbus','nimbus-pulse'].includes(option.handler)&&!/^(rider-|corsair-|gray-defense|broker-resist|suppressor-|outrider-|echo-|tempest-|starwake-|mangrove-|stormhide-|chainbreaker-|colossus-|reaver-path-hit|bloodwake-retaliation)/.test(option.handler)&&!option.handler.startsWith('freeport-')&&!option.handler.startsWith('vigil-')&&!option.handler.startsWith('covenant-')&&!option.handler.startsWith('conduit-')&&!option.handler.startsWith('envoy-')&&!option.handler.startsWith('lantern-')&&!option.handler.startsWith('duelist-')&&<button disabled={unavailable} onClick={()=>activate(option)}>{unavailableReason||'Use '+option.name}</button>}
         </details>;

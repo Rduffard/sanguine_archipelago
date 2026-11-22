@@ -1,4 +1,4 @@
-import { choiceTitle, skillExamples, displayName } from '../../game/creator/choiceLabels';
+import { choiceTitle, skillExamples, toolExamples, displayName } from '../../game/creator/choiceLabels';
 import { callingRoles, recommendedAttributes, creationStages, stageIndexFor, prerequisiteStage, retainCreationOptions } from '../../game/creator/creationStages';
 import { attributeModifier } from '@crossworld/sanguine-engine/attributes';
 import { RuleDetails } from '../../game/ui/RuleDetails';
@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { POINT_BUY_BUDGET, POINT_BUY_MINIMUM_SCORE, POINT_BUY_MAXIMUM_SCORE, calculatePointBuyCost, createPointBuyAttributes } from '@crossworld/sanguine-engine/point-buy';
 import { backgroundGoldAlternative, backgroundEquipmentEligible, maximumCreationScore,
-  creationBackgroundIncreases, creationScores } from '@crossworld/sanguine-engine/progression';
+  creationBackgroundIncreases, creationScores, maximumCharacterLevel } from '@crossworld/sanguine-engine/progression';
 import { useAuth } from '../../hooks/useAuth';
 import { getCharacterRules, request } from '../../lib/api';
 import LineageSummary from './LineageSummary';
@@ -19,7 +19,7 @@ import IdentityFields from './IdentityFields';
 import CommandError from './CommandError';
 import { GameButton, GamePanel } from '../../game/ui/GameUI';
 import CharacterPreview from '../../game/scene/CharacterPreview';
-import { defaultAppearance } from '../../game/scene/appearance';
+import LineageAdvancement from '../../game/creator/LineageAdvancement';
 import LineageStep from '../../game/creator/LineageStep';
 import { creationWithLineage, hasLineageChoices, lineageFields, splitLineageFields } from '../../game/creator/lineageChoices';
 import { lineageTraining, lineageTrainingErrorKey, trainingPrompt, unavailableTrainingOptions } from '../../game/creator/trainingChoices';
@@ -67,12 +67,20 @@ export default function CharacterCreation() {
   const [trainingRepairs, setTrainingRepairs] = useState({});
   const [purchases,setPurchases]=useState([]),[purchaseId,setPurchaseId]=useState('dagger'),[purchaseQuantity,setPurchaseQuantity]=useState(1),[purchaseSpell,setPurchaseSpell]=useState('');
   const [summary,setSummary]=useState(null);
+  const [progression,setProgression]=useState(null);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const createAttempt=useRef(null);
   const saving = useRef(false);
   const lineage = rules?.creation.lineages?.find(entry => entry.id === lineageId);
   const fullCreation = creationWithLineage(creation, lineageId, lineageChoices);
+  const buildInputs = { attributes: scores, creation: fullCreation, firstLevel: { callingId, choices }, purchases };
+  const buildKey = JSON.stringify(buildInputs);
+  const startingProgression = progression?.key === buildKey ? progression : null;
+  const targetLevel = startingProgression?.targetLevel ?? 1;
+  const additionalLevels = startingProgression?.levels ?? [];
+  const levelPreview = startingProgression?.preview;
+  const levelReady = targetLevel === 1 || levelPreview?.totalLevel === targetLevel && levelPreview.decisionsComplete;
   useEffect(() => {
     heading.current?.focus();
     const stages = route.current;
@@ -236,13 +244,38 @@ export default function CharacterCreation() {
       setBusy(false);
     }
   }
+  async function previewStartingLevels(levels, target) {
+    if (target === 1) {
+      setProgression(null);
+      setError('');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      const preview = await request('/archipelago/characters/preview', {
+        method: 'POST', headers, body: JSON.stringify({ ...buildInputs, additionalLevels: levels }),
+      });
+      setProgression({ key: buildKey, targetLevel: target, levels, preview });
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function changeStartingChoice(index, changes) {
+    const next = additionalLevels.map((level, at) => at === index ? { ...level, ...changes } : level);
+    return previewStartingLevels(next, targetLevel);
+  }
+
   async function save() {
-    if (saving.current) return;
+    if (saving.current || !levelReady) return;
     saving.current = true;
     setBusy(true);setError('');setErrorSection(null);
     try {
       const body=JSON.stringify({
-        ...identity,attributes:scores,creation:fullCreation,firstLevel:{callingId,choices},purchases,
+        ...identity, ...buildInputs, ...(additionalLevels.length ? { additionalLevels } : {}),
       });
       if(createAttempt.current?.body!==body)createAttempt.current={body,operationId:crypto.randomUUID()};
       const result=await request('/archipelago/characters',{method:'POST',headers:{...headers,'Idempotency-Key':createAttempt.current.operationId},body});
@@ -335,6 +368,10 @@ export default function CharacterCreation() {
     if (id === background.id) return;
     clearBackgroundChoices();
     const entry = rules.creation.backgrounds.find(item => item.id === id);
+    if (entry.feat && entry.feat === lineageChoices.originFeat?.id &&
+        !rules.feats.find(feat => feat.id === entry.feat)?.repeatable) {
+      setLineageChoices(previous => ({ ...previous, originFeat: undefined }));
+    }
     setSplit(false);
     changeCreation({
       backgroundId: id, increases: { [entry.attributes[0]]: 2 },
@@ -578,6 +615,9 @@ export default function CharacterCreation() {
     await openStage(nextIndex, nextChoices, projection);
   }
 
+  const lineageFeatDecision = lineageDecisions.find(decision => decision.key === 'originFeat');
+  const backgroundFeatId = creation.custom?.feat ?? background.feat;
+  const originFeats = rules.feats.filter(feat => feat.category === 'origin');
   const customAttributeOptions = Object.entries(attributeNames).map(([id, name]) => ({ id, name }));
   const backgroundAttributeOptions = customAttributeOptions.filter(entry => eligibleAttributes.includes(entry.id));
   const content = <section aria-invalid={Boolean(error) || undefined} className={'sa-creator__surface'} aria-label={stage.title}>
@@ -622,16 +662,33 @@ export default function CharacterCreation() {
           <BackgroundWorkshop rules={rules} background={background} creation={creation} onChange={selectBackground} />
           {background.id==='custom'?<>
             {<>
-              <CheckCards label="Eligible Background attributes" count={3} entries={customAttributeOptions}
+              <p>Choose three eligible attributes. Use the bonus controls below to assign the two Background points.</p>
+                <CheckCards label="Eligible Background attributes" count={3} entries={customAttributeOptions}
                 selected={creation.custom.attributes} onChange={value => customChange('attributes', value)} />
               <CheckCards label="Background skills" count={2} entries={rules.skills}
                 selected={creation.custom.skills} onChange={value => customChange('skills', value)}
                 describe={skill => attributeNames[skill.attribute] + ' · ' + skillExamples[skill.id]} />
             </>}
             <label>Tool <select value={creation.custom.tool} onChange={e=>customChange('tool',e.target.value)}><option value="">Choose a tool</option>{rules.creation.tools.map(id=><option key={id} value={id}>{displayName(id)}</option>)}</select></label>
-            <FeatWorkshop entries={rules.feats.filter(feat => feat.category === 'origin')}
-              value={creation.custom.feat} onChange={id => customChange('feat', id)} />
+            {creation.custom.tool && <p>{toolExamples[creation.custom.tool]}</p>}
           </>:null}
+          <section className="sa-kit" aria-label="Origin feats">
+            <h3>Origin feats</h3>
+            <h4>Background grant</h4>
+            {background.id === 'custom' ? <FeatWorkshop selectOnClick
+              entries={originFeats.map(feat => ({
+                ...feat,
+                unavailable: feat.id === lineageChoices.originFeat?.id && !feat.repeatable
+                  ? 'Already granted by your Lineage.' : undefined,
+              }))}
+              value={creation.custom.feat} onChange={id => customChange('feat', id)} />
+              : <p>{displayName(backgroundFeatId, rules)}</p>}
+            {lineageFeatDecision && <>
+              <h4>{lineage.name} Lineage grant</h4>
+              <FeatWorkshop selectOnClick entries={lineageFeatDecision.entries} value={lineageFeatDecision.selected[0]}
+                onChange={id => changeLineageTraining(lineageFeatDecision, [id])} />
+            </>}
+          </section>
           <label><input type="checkbox" checked={split} onChange={e=>{setSplit(e.target.checked);increases(firstAttribute,secondAttribute,e.target.checked);}}/>Split +1 between two attributes</label>
           {<>
             <CatalogCards label={split ? 'First +1 bonus' : 'Apply +2 to'} entries={backgroundAttributeOptions}
@@ -686,7 +743,7 @@ export default function CharacterCreation() {
             ...(backgroundEquipmentEligible(background.id, 'pack') ? [{ id: 'pack', name: 'Background package' }] : []),
             { id: 'gold', name: backgroundGoldAlternative + ' GP' },
           ]} describe={entry => entry.id === 'pack' ? background.items?.map(id => rules.equipment.items.find(item => item.id === id)?.name ?? displayName(id)).join(', ') : 'Buy starting gear below'} />}
-          <p>Choose a Calling equipment package or take its gold value. Gear begins carried; equip it on your saved sheet.</p>
+          <p>Choose a Calling package to start with equipped gear, or take gold to buy your own.</p>
           {choices.equipment?.length > 0 && !displayedChoice && <GameButton onClick={editCallingLoadout}>Change Calling loadout</GameButton>}</>}
         {active('Equipment')&&<details className="sa-outfitter"><summary>Buy starting gear</summary><fieldset><legend>Optional starting purchases</legend><label>Starting item to buy <select value={purchaseId} onChange={e=>setPurchaseId(e.target.value)}>{rules.equipment.items.filter(i=>Number.isSafeInteger(i.costCp)&&!i.magic).map(i=><option key={i.id} value={i.id}>{i.name}: {i.costCp} copper{i.units?` per ${i.units}`:''}</option>)}</select></label>{rules.equipment.items.find(d=>d.id===purchaseId)?.purchaseScrollLevel!==undefined&&<label>Starting scroll spell <select value={purchaseSpell} onChange={e=>setPurchaseSpell(e.target.value)}><option value="">Choose exact spell</option>{rules.spells.filter(s=>s.level===rules.equipment.items.find(d=>d.id===purchaseId).purchaseScrollLevel).map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}<label>Starting purchase quantity <input type="number" min={1} max={100000} value={purchaseQuantity} onChange={e=>setPurchaseQuantity(Number(e.target.value))}/></label><button disabled={!Number.isSafeInteger(purchaseQuantity)||purchaseQuantity<1} onClick={()=>{const next=[...purchases,{definitionId:purchaseId,quantity:purchaseQuantity,...(rules.equipment.items.find(d=>d.id===purchaseId)?.purchaseScrollLevel!==undefined?{spellId:purchaseSpell}:{})}];setPurchases(next);if (choices.equipment) preview(choices,next);}}>Add to starting kit</button><ul>{purchases.map((p,i)=><li key={i}>{rules.equipment.items.find(d=>d.id===p.definitionId)?.name}: {p.quantity}<button onClick={()=>{const next=purchases.filter((_,index)=>index!==i);setPurchases(next);if (choices.equipment) preview(choices,next);}}>Remove purchase {i+1}</button></li>)}</ul><p>The server validates the entire basket against both starting balances; invalid purchases block saving.</p></fieldset></details>}
 
@@ -709,7 +766,7 @@ export default function CharacterCreation() {
                 A previous selection is now unavailable. Choose a replacement.
               </p>}
               {activeLineageDecision.key === 'originFeat'
-                ? <FeatWorkshop entries={activeLineageDecision.entries} value={activeLineageDecision.selected[0]}
+                ? <FeatWorkshop selectOnClick entries={activeLineageDecision.entries} value={activeLineageDecision.selected[0]}
                     onChange={id => changeLineageTraining(activeLineageDecision, [id])} />
                 : <CheckCards label={activeLineageDecision.label} count={activeLineageDecision.count}
                 entries={activeLineageDecision.entries} selected={activeLineageDecision.selected}
@@ -731,12 +788,41 @@ export default function CharacterCreation() {
           </section>
         )}
         {active('Review')&&<><header className="sa-review-identity"><h3>{identity.name}</h3>
-          <p>{lineage?.name} · Level 1 {calling.name}</p><p>{origin.name} · {background.name}</p>
+          <p>{lineage?.name} · Level {targetLevel} {calling.name}</p><p>{origin.name} · {background.name}</p>
           <nav aria-label="Edit character decisions">{['Identity', 'Lineage', 'Origin', 'Calling', 'Training', 'Equipment'].map(section =>
             <GameButton key={section} onClick={() => section === 'Training' ? openTraining() : openStage(stageIndexFor(section))}>Edit {section}</GameButton>)}</nav>
         </header>
-          {summary?.lineage && <LineageSummary lineage={summary.lineage} rules={rules} />}
-          {summary && (<CreatorReview summary={summary} rules={rules} identity={identity} calling={calling}
+          {summary?.decisionsComplete && <section className="sa-kit">
+            <h3>Starting level</h3>
+            <label>Character level <select value={targetLevel} onChange={event => {
+              const target = Number(event.target.value);
+              const retained = additionalLevels.slice(0, target - 1);
+              if (target > 1 && !retained.length) retained.push({ callingId, choices: {} });
+              previewStartingLevels(retained, target);
+            }}>
+              {Array.from({ length: maximumCharacterLevel }, (_, index) =>
+                <option key={index + 1}>{index + 1}</option>)}
+            </select></label>
+            {levelPreview && <>
+              <p role="status">Level {levelPreview.totalLevel} of {targetLevel}
+                {levelPreview.decisionsComplete ? ' · Choices complete' : ' · Choices required'}</p>
+              {levelPreview.lineage?.animalForms?.pendingChoice && <LineageAdvancement
+                key={levelPreview.totalLevel} rules={rules} options={levelPreview.lineage.animalForms.pendingChoice}
+                onChange={lineageForm => changeStartingChoice(additionalLevels.length - 1, { lineageForm })} />}
+              {levelPreview.requiredChoices[0] && levelPreview.requiredChoices[0].key !== 'lineageForm' && <RequiredChoice
+                key={levelPreview.requiredChoices[0].id} rules={rules} choice={levelPreview.requiredChoices[0]}
+                onChange={changes => {
+                  const index = levelPreview.requiredChoices[0].callingLevel - 2;
+                  changeStartingChoice(index, { choices: { ...additionalLevels[index].choices, ...changes } });
+                }} />}
+              {levelPreview.decisionsComplete && levelPreview.totalLevel < targetLevel && <GameButton
+                onClick={() => previewStartingLevels([...additionalLevels, { callingId, choices: {} }], targetLevel)}>
+                Build level {levelPreview.totalLevel + 1}
+              </GameButton>}
+            </>}
+          </section>}
+          {(levelPreview ?? summary)?.lineage && <LineageSummary lineage={(levelPreview ?? summary).lineage} rules={rules} />}
+          {summary && (<CreatorReview summary={levelPreview ?? summary} rules={rules} identity={identity} calling={calling}
                 choices={choices} spellKeys={stepChoices.Spells} /> )}
           {summary && !summary.decisionsComplete && <ul className="sa-review-errors">
             {summary.requiredChoices.map(choice => {
@@ -779,7 +865,7 @@ export default function CharacterCreation() {
     <div className="sa-creator__body">
       <aside className="sa-creator__aside">
         <CharacterPreview name={identity.name} lineage={lineage?.name} calling={calling?.name}
-          appearance={{ ...defaultAppearance, lineageId: lineageId || null }} />
+          portraitUrl={identity.portraitUrl} appearance={{ lineageId }} />
       </aside>
       <GamePanel className="sa-creator__decisions">
 
@@ -792,7 +878,7 @@ export default function CharacterCreation() {
           <GameButton disabled={busy || stageIndex === 0}
             onClick={() => step === 'Training' ? goTo('Attributes') : openStage(stageIndex - 1)}>Back</GameButton>
           {step === 'Review'
-            ? <GameButton data-create disabled={busy || !summary?.decisionsComplete || identity.name.trim().length < 2} onClick={save}>Save character</GameButton>
+            ? <GameButton data-create disabled={busy || !summary?.decisionsComplete || !levelReady || identity.name.trim().length < 2} onClick={save}>Save character</GameButton>
             : <GameButton disabled={busy} onClick={continueDraft}>{busy ? 'Checking choices…' : step !== 'Training' && displayedChoice ? 'Apply ' + choiceTitle(displayedChoice.key).toLowerCase() : 'Continue'}</GameButton>}
         </footer>
       </GamePanel>

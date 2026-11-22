@@ -3,9 +3,19 @@ import {useState} from 'react';
 import {arcaneApotheosisUnlocked,metamagicRerollOptions,metamagicNeedsSavingThrow,transmutedSpellDamageTypes} from '@crossworld/sanguine-engine/spells/metamagic';
 import {availableCastingSlots} from '@crossworld/sanguine-engine/spell-slots';
 import {contingentSlotAvailable,contingentSpellAvailable} from '@crossworld/sanguine-engine/spells/contingency';
-import {freeCastingTerms,ritualSourceAllowed,spellTriggerTargetsEligible,castingSpellChoices} from '@crossworld/sanguine-engine/spells/casting-sources';
+import {freeCastingTerms,ritualSourceAllowed,spellAvailableFromSource,spellTriggerTargetsEligible,castingSpellChoices} from '@crossworld/sanguine-engine/spells/casting-sources';
 import {divineInterventionEligible,divineInterventionAvailable,dragonCompanionEligible,overchannelCastEligible,overchannelBacklash,sculptSpellsUnlocked,twinCircuitUnlocked,relayCastingEligible,relayCantripEligible} from '@crossworld/sanguine-engine/callings';
 import ContingencyControls,{PendingContingency} from './ContingencyControls';
+
+const standardFreeSources = {
+  'dragon-companion': 'Dragon Companion',
+  mastery: 'Spell Mastery',
+  signature: 'Signature Spell',
+  'favored-enemy': 'Favored Enemy',
+  'smite-free': 'Free Smite',
+  'steed-free': 'Free Steed',
+};
+
 export default function SpellActions({character,rules,busy,onCommand}){
   const [spellSearch, setSpellSearch] = useState('');
   const [selected,setSelected]=useState('');const [source,setSource]=useState('auto');const [slot,setSlot]=useState(1);
@@ -52,19 +62,29 @@ export default function SpellActions({character,rules,busy,onCommand}){
   }
   const spell=rules.spells.find(spell=>spell.id===choice.spellId),casting=s.spellcasting[choice.callingId];
   const dragonCompanion=dragonCompanionEligible(spell.id,choice.callingId,s.paths.tidecaller,s.callingLevels.tidecaller);
-  const freeOptionEnabled=sourceKey=>{
-    if(choice.feat || choice.innate)return false;
-    const terms=freeCastingTerms({source:sourceKey,spellId:spell.id,callingId:choice.callingId,casting,dragonCompanion});
-    return Boolean(terms&&!terms.error);
-  };
   const canSculpt=sculptSpellsUnlocked(s.paths.shipwright,s.callingLevels.shipwright,spell.school);
   const innate = choice.innate;
   const state=character.rulesRuntime,castingTurn=state.ownerTurn?.open?state.ownerTurn.id:state.inCombat?state.externalCastingTurn:null;
   const freeCasts = state.pools[(innate ?? choice.feat)?.poolId] ?? 0;
   const availableSlots=availableCastingSlots(s.spellSlots,state.slots,spell.level);
+  const slotSourceEligible = innate?.modes.includes('slot') ?? spellAvailableFromSource({
+    spellId: spell.id, callingId: choice.callingId, casting,
+    prepared: state.preparations[choice.callingId], initiate: choice.feat, dragonCompanion,
+  });
+  const ritualEligible = ritualSourceAllowed(spell, casting, choice.feat);
+  const freeSources = innate || choice.feat || choice.intervention ? [] : Object.entries(standardFreeSources)
+    .flatMap(([id, label]) => {
+      const terms = freeCastingTerms({ source: id, spellId: spell.id, callingId: choice.callingId, casting, dragonCompanion });
+      return terms?.error || !terms ? [] : [{ id, label, remaining: terms.poolId ? state.pools[terms.poolId] ?? 0 : null }];
+    });
   const defaultInnateMode = innate?.modes.find(mode => mode === 'cantrip' || mode === 'free' && freeCasts > 0 ||
     mode === 'slot' && availableSlots.length) ?? innate?.modes[0];
-  const mode=choice.intervention?'intervention':source==='auto'?(defaultInnateMode ?? (choice.feat && (freeCasts || !availableSlots.length) ? 'free' : 'slot')):source;
+  const defaultMode = defaultInnateMode
+    ?? (spell.level > 0 && choice.feat && freeCasts > 0 ? 'free' : undefined)
+    ?? (spell.level === 0 || slotSourceEligible && availableSlots.length > 0 ? 'slot' : undefined)
+    ?? freeSources.find(option => option.remaining !== 0)?.id
+    ?? (ritualEligible ? 'ritual' : 'slot');
+  const mode = choice.intervention ? 'intervention' : source === 'auto' ? defaultMode : source;
   const slotLevel=availableSlots.includes(slot)?slot:availableSlots[0];
   const canOverchannel=spell.level>0&&mode==='slot'&&overchannelCastEligible({
     callingId:choice.callingId,path:s.paths.shipwright,level:s.callingLevels.shipwright,initiate:choice.feat,
@@ -72,9 +92,16 @@ export default function SpellActions({character,rules,busy,onCommand}){
   });
   const backlash=overchannelBacklash(character.rulesRuntime.counters.overchannel??0,slotLevel??1);
   const relays=character.rulesRuntime.effects.filter(e=>e.objectType==='relay');
-  const castingBlocked = character.equipment?.restrictions.spellcastingBlocked ? 'Your armor prevents casting.'
+  const castingBlocked = s.animalForm ? 'Your current animal form cannot cast spells.'
+    : character.equipment?.restrictions.spellcastingBlocked ? 'Your armor prevents casting.'
+    : s.raging ? 'You cannot cast spells during Rage.'
+    : s.conditions?.includes('incapacitated') ? 'Incapacitated creatures cannot cast spells.'
     : state.concentrationChecks?.length ? 'Resolve pending Concentration saves before casting.' : '';
-  const sourceUnavailable = mode === 'free' && !freeCasts || spell.level > 0 && mode === 'slot' && !slotLevel;
+  const sourceUnavailable = (mode === 'free' && !freeCasts || freeSources.find(option => option.id === mode)?.remaining === 0)
+    ? 'No free casts remaining.'
+    : spell.level > 0 && mode === 'slot' && (!slotLevel || !slotSourceEligible)
+      ? slotSourceEligible ? 'No eligible spell slots remaining.' : 'Prepare this spell before casting it with a slot.'
+      : '';
   const quickenedOffTurn=metamagic.includes('quickened-spell')&&!state.ownerTurn?.open;
   const castingTrigger=!choice.intervention&&rules.spellProfiles[spell.id]?.castingTrigger;
   const targetIds=targets.split(',').map(id=>id.trim()).filter(Boolean);
@@ -136,15 +163,12 @@ export default function SpellActions({character,rules,busy,onCommand}){
         {mode === 'free' ? 'Lineage free cast (' + freeCasts + ' remaining)' : 'Spell slot'}
       </option>)}
     </select></label>}
-    {spell.level>0&&!choice.intervention&&!innate&&<label>Casting source <select value={mode} onChange={e=>{setSource(e.target.value);setOverchannel(false);}}><option value="slot" disabled={!availableSlots.length}>Spell slot</option>
-      {choice.feat&&<option value="free" disabled={character.rulesRuntime.pools[choice.feat.poolId]<1}>Magic Initiate free cast ({character.rulesRuntime.pools[choice.feat.poolId]??0} remaining)</option>}
-      {freeOptionEnabled('dragon-companion')&&<option value="dragon-companion">Dragon Companion free cast ({character.rulesRuntime.pools['omen-diver:companion']??0} remaining)</option>}
-      {ritualSourceAllowed(spell,casting,choice.feat)&&<option value="ritual">Ritual (+10 minutes)</option>}
-      {freeOptionEnabled('mastery')&&<option value="mastery">Spell Mastery</option>}
-      {freeOptionEnabled('signature')&&<option value="signature">Signature Spell</option>}
-      {freeOptionEnabled('favored-enemy')&&<option value="favored-enemy">Favored Enemy free cast</option>}
-      {freeOptionEnabled('smite-free')&&<option value="smite-free">Free Smite</option>}
-      {freeOptionEnabled('steed-free')&&<option value="steed-free">Free Steed</option>}
+    {spell.level>0&&!choice.intervention&&!innate&&<label>Casting source <select value={mode} onChange={e=>{setSource(e.target.value);setOverchannel(false);}}><option value="slot" disabled={!availableSlots.length || !slotSourceEligible}>Spell slot</option>
+      {choice.feat&&<option value="free" disabled={!freeCasts}>Magic Initiate free cast ({freeCasts} remaining)</option>}
+      {ritualEligible&&<option value="ritual">Ritual (+10 minutes)</option>}
+      {freeSources.map(({ id, label, remaining }) => <option key={id} value={id} disabled={remaining === 0}>
+        {label}{remaining !== null && ` (${remaining} remaining)`}
+      </option>)}
     </select></label>}
     {spell.level>0&&mode==='slot'&&<label>Slot level <select value={slotLevel??''} onChange={e=>setSlot(Number(e.target.value))}><option value="" disabled>Choose an available slot</option>{s.spellSlots.map((_,i)=><option key={i} value={i+1} disabled={!availableSlots.includes(i+1)}>Level {i+1}: {character.rulesRuntime.slots[i]} remaining</option>)}</select></label>}
     {!isContingency&&<label>Targets, separated by commas <input value={targets} onChange={e=>setTargets(e.target.value)} maxLength={500}/></label>}
@@ -184,8 +208,8 @@ export default function SpellActions({character,rules,busy,onCommand}){
     </>}
     {quickenedOffTurn&&<p>Quickened Spell requires a Bonus Action on your own recorded turn.</p>}
     {castingBlocked && <p role="status">{castingBlocked}</p>}
-    {sourceUnavailable && <p role="status">{mode === 'free' ? 'No free casts remaining.' : 'No eligible spell slots remaining.'}</p>}
-    <button disabled={Boolean(castingBlocked)||sourceUnavailable||!triggerReady||quickenedOffTurn||!castingTurn&&state.inCombat||isContingency&&!contingencyReady||choice.intervention&&!divineInterventionAvailable(state.pools['doctor:intervention'],state.interventionCooldown?.longRestsRemaining)} onClick={cast}>Cast {spell.name}</button>
+    {sourceUnavailable && <p role="status">{sourceUnavailable}</p>}
+    <button disabled={Boolean(castingBlocked||sourceUnavailable)||!triggerReady||quickenedOffTurn||!castingTurn&&state.inCombat||isContingency&&!contingencyReady||choice.intervention&&!divineInterventionAvailable(state.pools['doctor:intervention'],state.interventionCooldown?.longRestsRemaining)} onClick={cast}>Cast {spell.name}</button>
   </div>
     </fieldset></section>;
 }

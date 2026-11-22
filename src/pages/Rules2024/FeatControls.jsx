@@ -1,9 +1,11 @@
 import {useState} from 'react';
 import {supportedRecordedDieSides} from '@crossworld/sanguine-engine/dice';
 import {dimensionalTravelActions,dimensionalTravelMaximumFeet,firstRoundExtraTurnTotal} from '@crossworld/sanguine-engine/feats';
+import {creatureSizes,sizeWithinMaximum} from '@crossworld/sanguine-engine/combat/size';
 export default function FeatControls({character,rules,busy,onCommand}){
   const {rulesSummary:summary,rulesRuntime:state}=character;
   const [confirmed,setConfirmed]=useState(false),[eventId,setEventId]=useState(''),[turnId,setTurnId]=useState(''),[target,setTarget]=useState('');
+  const [targetSize,setTargetSize]=useState('');
   const [selected,setSelected]=useState(''),[sides,setSides]=useState(20),[originalRoll,setOriginalRoll]=useState(1),[combatId,setCombatId]=useState('');
   const [weaponId,setWeaponId]=useState(''),[critical,setCritical]=useState(false),[sign,setSign]=useState('bonus'),[total,setTotal]=useState(10),[amount,setAmount]=useState(1),[distance,setDistance]=useState(30),[trigger,setTrigger]=useState('attack'),[damageType,setDamageType]=useState('slashing'),[kitId,setKitId]=useState('');
   const feats=summary.feats.filter(id=>rules.featOperations?.some(o=>o.featId===id)),feat=feats.includes(selected)?selected:feats[0],weapons=character.equipment?.attacks??[],kits=character.inventory.filter(i=>i.definitionId==='healer-kit');
@@ -14,6 +16,8 @@ export default function FeatControls({character,rules,busy,onCommand}){
   const turnReason=feat==='grappler'&&!state.ownerTurn?.open?'Punch and Grab requires your open turn.':
     turnLimited&&state.inCombat&&!savedTurn?'Ask the GM to record the current encounter turn.':
     turnLimited&&usedThisTurn?'This feat was already used this turn.':null;
+  const grappleSize=summary.grappleSize??summary.size??'medium';
+  const grappleEligible=feat!=='grappler'||Boolean(target.trim()&&sizeWithinMaximum(targetSize,grappleSize,1));
   function use(){const parameters={};
     if(feat==='savage-attacker')Object.assign(parameters,{weaponId:weapon?.instanceId,critical});
     if(feat==='alert')Object.assign(parameters,{allyTotal:total,consent:confirmed});
@@ -22,6 +26,7 @@ export default function FeatControls({character,rules,busy,onCommand}){
     if(feat==='boon-of-irresistible-offense')Object.assign(parameters,{naturalRoll:20,damageType});
     if(feat==='field-responder')parameters.kitId=kit?.instanceId;
     if(feat==='harbor-defender')parameters.incomingDamage=amount;
+    if(feat==='grappler')parameters.targetSize=targetSize;
     onCommand('feat.use',{featId:feat,confirmed,eventId,...(turnLimited&&!savedTurn?{turnId:turnId.trim()}:{}),parameters,targetIds:target.trim()?[target.trim()]:[]});
   }
   return <section className="character-creation__surface" aria-label="Feats and Inspiration"><h2>Feats and Inspiration</h2><fieldset disabled={busy}>
@@ -41,6 +46,10 @@ export default function FeatControls({character,rules,busy,onCommand}){
       {turnLimited&&(savedTurn?<p>Recorded turn: {savedTurn}.</p>:!state.inCombat&&feat==='savage-attacker'&&<label>Turn ID (consistent table label) <input value={turnId} onChange={e=>setTurnId(e.target.value)} maxLength={100}/></label>)}
       {turnReason&&<p>{turnReason}</p>}
       <label>One target's stable ID <input value={target} onChange={e=>setTarget(e.target.value)} maxLength={100}/></label>
+      {feat==='grappler'&&<label>Confirmed target size <select value={targetSize} onChange={e=>setTargetSize(e.target.value)}>
+        <option value="">Choose size</option>
+        {creatureSizes.map(size=><option key={size} value={size} disabled={!sizeWithinMaximum(size,grappleSize,1)}>{size}</option>)}
+      </select></label>}
       {feat==='savage-attacker'&&<><label>Wielded weapon <select value={weapon?.instanceId??''} onChange={e=>setWeaponId(e.target.value)}>{weapons.map(w=><option key={w.instanceId} value={w.instanceId}>{w.name}</option>)}</select></label><label><input type="checkbox" checked={critical} onChange={e=>setCritical(e.target.checked)}/>Confirmed critical hit</label><p>Rolls only the weapon dice twice; use either total. Sneak Attack and spell-rider dice are excluded.</p></>}
       {['alert','boon-of-fate'].includes(feat)&&<label>{feat==='alert'?'Willing ally Initiative total':'Original D20 Test total'} <input type="number" value={total} onChange={e=>setTotal(Number(e.target.value))}/></label>}
       {feat==='boon-of-fate'&&<label>Adjustment <select value={sign} onChange={e=>setSign(e.target.value)}><option value="bonus">Add 2d4</option><option value="penalty">Subtract 2d4</option></select></label>}
@@ -48,7 +57,7 @@ export default function FeatControls({character,rules,busy,onCommand}){
       {feat==='boon-of-irresistible-offense'&&<label>Natural twenty attack's damage type <select value={damageType} onChange={e=>setDamageType(e.target.value)}>{rules.damageTypes.map(id=><option key={id}>{id}</option>)}</select></label>}
       {feat==='field-responder'&&<label>Healer kit <select value={kit?.instanceId??''} onChange={e=>setKitId(e.target.value)}>{kits.map(i=><option key={i.instanceId} value={i.instanceId}>{i.chargesCurrent} charges ({i.instanceId})</option>)}</select></label>}
       {feat==='harbor-defender'&&<label>Incoming attack damage before Resistance <input type="number" min={1} value={amount} onChange={e=>setAmount(Number(e.target.value))}/></label>}
-      <button disabled={!confirmed||!eventId.trim()||Boolean(turnReason)||turnLimited&&!savedTurn&&!turnId.trim()||feat==='savage-attacker'&&(!weapon||weapon.requiresTwoHandGrip)} onClick={use}>Use {rules.feats.find(f=>f.id===feat)?.name}</button>
+      <button disabled={!confirmed||!eventId.trim()||Boolean(turnReason)||!grappleEligible||turnLimited&&!savedTurn&&!turnId.trim()||feat==='savage-attacker'&&(!weapon||weapon.requiresTwoHandGrip)} onClick={use}>Use {rules.feats.find(f=>f.id===feat)?.name}</button>
     </>}
     {Object.entries(state.featState??{}).map(([source,r])=><p key={source}>{r.featId}: {r.spent?'expended until Initiative or a rest':r.events.length+' saved event(s)'}</p>)}
   </fieldset></section>;

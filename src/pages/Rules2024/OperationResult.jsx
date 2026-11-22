@@ -1,7 +1,14 @@
 import { damageOnSuccessfulSave } from '@crossworld/sanguine-engine/combat/save-damage';
 
 export default function OperationResult({result}){
-  if(!result)return null;
+  if(!result||result.type==='rebuild.preview')return null;
+  if(result.type==='equipment.transfer'&&result.transfer)return <p role="status">
+    Transferred {result.transfer.quantity} × {result.transfer.itemName}.
+  </p>;
+  if(result.type==='rebuild.reject')return <p role="status">Rebuild rejected. {result.reason}</p>;
+  if(result.type==='rebuild.commit'||result.type==='rebuild.approve')return <p role="status">
+    {result.type==='rebuild.commit'?'Character rebuild applied.':'This rebuild proposal was approved.'}
+  </p>;
   return <section className="character-creation__surface" aria-label="Saved action result"><h2>Saved action</h2>
     <p role="status">Saved. {result.healing!==undefined?`Healing: ${result.healing}.`:''} {result.temporaryHealth!==undefined?`Temporary Health: ${result.temporaryHealth}.`:''}</p>
     {result.contingency&&<p>Contingency is pending. Spent level {result.slotLevel} and level {result.contingency.slotLevel} slots. Trigger: {result.contingency.trigger}.</p>}

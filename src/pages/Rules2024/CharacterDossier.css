@@ -2,7 +2,7 @@
   --dossier-accent: #dfbb80;
   --dossier-line: #5d5b54;
   min-width: 0;
-  padding: clamp(1rem, 3vw, 2.5rem);
+  padding: clamp(.9rem, 2.5vw, 2rem);
   background: #141e25;
   border-top: 3px solid var(--dossier-accent);
 }
@@ -16,8 +16,8 @@
 .sa-sheet .sa-dossier > h2,
 .sa-dossier__heading h2 {
   color: var(--dossier-accent);
-  font: 700 clamp(2.25rem, 5vw, 4.25rem)/1 var(--sa-heading);
-  margin: 0 0 1.25rem;
+  font: 700 clamp(1.8rem, 4vw, 3rem)/1.05 var(--sa-heading);
+  margin: 0 0 1rem;
 }
 
 .sa-dossier :is(h3, h4) { font-family: var(--sa-heading); }
@@ -193,6 +193,8 @@
 }
 
 .sa-sheet > .sa-tabs {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 0;
   padding: 0;
   border: 1px solid #4d5559;
@@ -204,7 +206,7 @@
   border-radius: 0;
   background: transparent;
   color: #e0d8cc;
-  padding-inline: clamp(.65rem, 2vw, 1.25rem);
+  padding-inline: clamp(.4rem, 1.5vw, .9rem);
 }
 
 .sa-sheet.character-creation > .sa-tabs .sa-button[aria-pressed="true"] {
@@ -222,6 +224,28 @@
 .sa-vital-workspace fieldset, .sa-armory > fieldset { margin: 0; }
 .sa-dossier--actions .sa-action-group { border-inline-start: 2px solid #a58258; padding-inline-start: .7rem; }
 
-@media (max-width: 32rem) {
+@media (max-width: 47rem) {
+  .sa-sheet > .sa-tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .sa-sheet.character-creation > .sa-tabs .sa-button { padding-inline: .3rem; }
+}
+
+.sa-sheet .sa-unarmed,
+.sa-sheet .sa-sheet__reference {
+  border-color: var(--dossier-line);
+  margin-block: .6rem;
+  background: #19242c;
+}
+
+.sa-sheet__recovery table { width: 100%; border-collapse: collapse; text-align: start; }
+.sa-sheet__recovery :is(th, td) { text-align: start; vertical-align: top; padding: .5rem .45rem; border-bottom: 1px solid var(--dossier-line); }
+.sa-sheet__recovery td:last-child { color: var(--dossier-accent); }
+.sa-sheet__recovery td:last-child small { display: block; color: var(--sa-muted); }
+.sa-sheet__recovery tbody tr:hover { background: #ffffff08; }
+.sa-armory__hold .sa-armory__filter { width: auto; min-height: 2.75rem; }
+.sa-armory__hold .sa-armory__filter input { margin-inline-end: .4rem; }
+
+@media (max-width: 32rem) {
+  .sa-sheet > .sa-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .sa-sheet__recovery { padding-inline: .4rem; }
+  .sa-sheet__recovery :is(th, td) { padding-inline: .25rem; }
 }

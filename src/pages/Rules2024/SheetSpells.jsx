@@ -20,10 +20,15 @@ export default function SheetSpells({ activeSection, character, rules, commandBu
         </span><strong>{state.slots[index] ?? 0} / {max}</strong></dd>
       </div>)}
     </dl>}
+    {Object.keys(summary.spellcasting).length > 0 && <details>
+      <summary>Prepared spells, slots, and free casts</summary>
+      <p>Prepared spells are your current casting selection. The Shipwright’s Engineering Folio records spells you can prepare.
+        Spell slots pay for leveled spells. A feature can grant a free cast with its own uses and recovery.</p>
+    </details>}
     <SpellActions character={character} rules={rules} busy={commandBusy} onCommand={command} />
-    {summary.lineage?.spells?.length > 0 && <div className="sa-sheet__innate">
+    {summary.innateSpells?.length > 0 && <div className="sa-sheet__innate">
       <h3>Innate spells</h3>
-      <ul>{summary.lineage.spells.map(grant => {
+      <ul>{summary.innateSpells.map(grant => {
         const spell = rules.spells.find(entry => entry.id === grant.spellId);
         return <li key={grant.grantKey}>
           <strong>{spell?.name ?? displayName(grant.spellId)}</strong>{' · '}
