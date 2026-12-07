@@ -1,7 +1,21 @@
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://127.0.0.1:3001'
 
-export async function request(path, options = {}) {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+export const replacementIdentity = import.meta.env.VITE_CROSSWORLD_IDENTITY_AUTHORITY === 'replacement'
+export const identityOrigin = 'https://account.crossworldcreative.com'
+
+export function getSession() {
+  return request('/auth/session')
+}
+
+export function logoutSession() {
+  return request('/auth/session/logout', { method: 'POST' })
+}
+
+export async function request(path, options = {}, retry = true) {
+  const identityPath = path.startsWith('/auth/') || path === '/users/me'
+  const base = replacementIdentity && identityPath ? identityOrigin : API_BASE_URL
+  const response = await fetch(`${base}${path}`, {
+    ...(replacementIdentity && identityPath ? { credentials: 'include' } : {}),
     ...options,
     headers: {
       'Content-Type': 'application/json',
@@ -9,6 +23,10 @@ export async function request(path, options = {}) {
     },
   })
 
+  if (replacementIdentity && retry && options.headers?.Authorization && response.status === 401) {
+    const session = await getSession()
+    return request(path, { ...options, headers: { ...options.headers, Authorization: `Bearer ${session.token}` } }, false)
+  }
   const isJson = response.headers.get('content-type')?.includes('application/json')
   const payload = isJson ? await response.json() : null
 
