@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { identityOrigin, replacementIdentity } from '../../lib/api'
 import './AuthScreen.css'
 
 function AuthScreen({ onSubmit, isLoading, errorMessage }) {
@@ -28,6 +29,9 @@ function AuthScreen({ onSubmit, isLoading, errorMessage }) {
           Sign in to manage characters, track campaigns, and eventually roll live at the table.
         </p>
 
+        {replacementIdentity ? (
+          <p><a href={identityOrigin + '/sign-in'} target="_blank" rel="noopener">Sign in to Crossworld Account</a>, then return to this tab.</p>
+        ) : <>
         <div className="auth-toggle" role="tablist" aria-label="Authentication mode">
           <button
             type="button"
@@ -89,6 +93,7 @@ function AuthScreen({ onSubmit, isLoading, errorMessage }) {
             {isLoading ? 'Working...' : mode === 'signin' ? 'Enter the Archipelago' : 'Create Account'}
           </button>
         </form>
+        </>}
       </section>
     </main>
   )

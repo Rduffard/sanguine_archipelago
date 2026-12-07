@@ -1,15 +1,16 @@
 import { createContext, useEffect, useState } from 'react'
-import { getCharacters, getCurrentUser, signIn, signUp } from '../lib/api'
+import { getCharacters, getCurrentUser, getSession, logoutSession, replacementIdentity, signIn, signUp } from '../lib/api'
 
 const AuthContext = createContext(null)
 
-const AUTH_KEY = 'cw_auth'
+const AUTH_KEY = replacementIdentity ? 'cw_auth_replacement' : 'cw_auth'
 const LEGACY_AUTH_KEY = 'cw_archipelago_auth'
 
 function readStoredAuth() {
   const raw = window.localStorage.getItem(AUTH_KEY)
 
   if (!raw) {
+    if (replacementIdentity) return { token: null, user: null }
     const legacyRaw = window.localStorage.getItem(LEGACY_AUTH_KEY)
 
     if (!legacyRaw) {
@@ -24,11 +25,11 @@ function readStoredAuth() {
       }
 
       window.localStorage.setItem(AUTH_KEY, JSON.stringify(migrated))
-      window.localStorage.removeItem(LEGACY_AUTH_KEY)
+      if (!replacementIdentity) window.localStorage.removeItem(LEGACY_AUTH_KEY)
 
       return migrated
     } catch {
-      window.localStorage.removeItem(LEGACY_AUTH_KEY)
+      if (!replacementIdentity) window.localStorage.removeItem(LEGACY_AUTH_KEY)
       return { token: null, user: null }
     }
   }
@@ -47,12 +48,12 @@ function readStoredAuth() {
 
 function writeStoredAuth({ token, user }) {
   window.localStorage.setItem(AUTH_KEY, JSON.stringify({ token, user }))
-  window.localStorage.removeItem(LEGACY_AUTH_KEY)
+  if (!replacementIdentity) window.localStorage.removeItem(LEGACY_AUTH_KEY)
 }
 
 function clearStoredAuth() {
   window.localStorage.removeItem(AUTH_KEY)
-  window.localStorage.removeItem(LEGACY_AUTH_KEY)
+  if (!replacementIdentity) window.localStorage.removeItem(LEGACY_AUTH_KEY)
 }
 
 export function AuthProvider({ children }) {
@@ -61,7 +62,25 @@ export function AuthProvider({ children }) {
   const [token, setToken] = useState(stored.token)
   const [user, setUser] = useState(stored.user)
   const [characters, setCharacters] = useState([])
-  const [isLoading, setIsLoading] = useState(Boolean(stored.token))
+  const [isLoading, setIsLoading] = useState(replacementIdentity || Boolean(stored.token))
+
+  useEffect(() => {
+    if (!replacementIdentity) return
+    let active = true
+    const refresh = () => {
+      if (!document.hidden) getSession().then(session => {
+        if (active) setToken(session.token)
+      }).catch(() => {}).finally(() => {
+        if (active) setIsLoading(false)
+      })
+    }
+    refresh()
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      active = false
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [])
 
   useEffect(() => {
     if (!token) {
@@ -132,7 +151,8 @@ export function AuthProvider({ children }) {
     })
   }
 
-  function logout() {
+  async function logout() {
+    if (replacementIdentity) await logoutSession()
     setToken(null)
     setUser(null)
     setCharacters([])
