@@ -20,7 +20,6 @@ jobs:
     timeout-minutes: 30
     env:
       VITE_API_BASE_URL: https://api.crossworldcreative.com
-      VITE_CROSSWORLD_IDENTITY_AUTHORITY: replacement
       VITE_ENABLE_LINEAGE_CREATOR: 'true'
     steps:
       - uses: actions/checkout@v4
@@ -62,6 +61,8 @@ jobs:
         working-directory: archipelago
       - run: npm run build
         working-directory: archipelago
+        env:
+          VITE_CROSSWORLD_IDENTITY_AUTHORITY: replacement
       - uses: actions/upload-artifact@v4
         with:
           name: archipelago-dist
