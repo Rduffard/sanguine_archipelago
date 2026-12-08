@@ -16,7 +16,7 @@ jobs:
       # Integration tests exercise the backend fixture builders from main.
       - uses: actions/checkout@v4
         with:
-          repository: Rduffard/crossworld_backend
+          repository: Rduffard/crossworld_backend_mern
           ref: refs/heads/main
           path: crossworld_backend
       - uses: actions/setup-node@v4
