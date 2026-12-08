@@ -1,8 +1,11 @@
+import { importMern, mernPath } from './support/mern-compatibility-path.mjs';
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
+const { startHttp, stopHttp } = await importMern('tests/helpers/http.mjs');
 const server = await createServer({configFile:false,resolve:{preserveSymlinks:true},
   cacheDir: ".test-cache/character-combat",
   server: { middlewareMode: true, watch: null, hmr: false },
@@ -14,7 +17,7 @@ const { CharacterSelection, CombatPanel } = await server.ssrLoadModule(
   "/src/pages/CombatTest/CombatTestPage.jsx"
 );
 const { combatRequest } = await server.ssrLoadModule("/src/lib/combatApi.js");
-const { getCharacters } = await server.ssrLoadModule("/src/lib/api.js");
+const { getCharacters, getCharacterRules } = await server.ssrLoadModule("/src/lib/api.js");
 const c = {
   _id: "character-id",
   name: "Mara",
@@ -92,6 +95,32 @@ test("authenticated character loading, initialization, reload, fixture fallback,
     globalThis.fetch = original;
   }
 });
+test("the frontend rules request works with the authenticated backend catalog route", async () => {
+  const backend = createRequire(mernPath('package.json'));
+  const app = backend("express")();
+  const { JWT_SECRET } = backend("./src/config/env");
+  const jwt = backend("jsonwebtoken");
+  app.use("/archipelago", backend("./src/modules/archipelago/routes"));
+  app.use(backend("./src/core/middleware/errorHandler"));
+  const http = await startHttp(app);
+  const origin = `http://127.0.0.1:${http.address().port}`;
+  const fetch = globalThis.fetch;
+  globalThis.fetch = (url, options) => {
+    const { pathname, search } = new URL(url);
+    return fetch(origin + pathname + search, options);
+  };
+  try {
+    const token = jwt.sign({ _id: "111111111111111111111111" }, JWT_SECRET);
+    const rules = await getCharacterRules(token);
+    assert.equal(rules.callings.length, 8);
+    assert.equal(rules.creation.lineages.length, 6);
+    await assert.rejects(getCharacterRules("invalid"), { status: 401 });
+  } finally {
+    globalThis.fetch = fetch;
+    await stopHttp(http);
+  }
+});
+
 test("panel displays saved player identity and snapshot boundary", () => {
   const player = {
     id: "player",

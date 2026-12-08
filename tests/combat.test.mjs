@@ -1,3 +1,4 @@
+import { mernPath } from './support/mern-compatibility-path.mjs';
 import assert from "node:assert/strict";
 import { test, after } from "node:test";
 import React from "react";
@@ -8,7 +9,7 @@ const require = createRequire(import.meta.url);
 const {
   createFixture,
   applyCommand,
-} = require("../../crossworld_backend/src/modules/archipelago/combat/state.js");
+} = require(mernPath("src/modules/archipelago/combat/state.js"));
 const server = await createServer({configFile:false,resolve:{preserveSymlinks:true},
   cacheDir: ".test-cache/combat",
   server: { middlewareMode: true, watch: null, hmr: false },

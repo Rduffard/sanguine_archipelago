@@ -1,3 +1,4 @@
+import { importMern, mernPath } from './support/mern-compatibility-path.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
@@ -6,10 +7,10 @@ import { rolldown } from 'rolldown';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { build, rules } from '../../crossworld_backend/tests/helpers/phase2.mjs';
+const { build, rules } = await importMern('tests/helpers/phase2.mjs');
 const root = fileURLToPath(new URL('..', import.meta.url));
 const gear = createRequire(import.meta.url)(
-  '../../crossworld_backend/src/modules/archipelago/equipment'
+  mernPath('src/modules/archipelago/equipment')
 );
 async function component(name, { hooks, exportName = 'default' } = {}) {
   const output = path.join(root, '.test-cache/phase2/' + name + (hooks ? '-events' : '') + '.mjs');
@@ -133,7 +134,7 @@ test('sheet buttons submit effect selectors and typed Measured Sacrifice', async
     },
   ]);
   const { apply } = createRequire(import.meta.url)(
-    '../../crossworld_backend/src/modules/archipelago/characters/commands'
+    mernPath('src/modules/archipelago/characters/commands')
   );
   for (const request of [requests[0], requests[1], requests[3]]) {
     const { result } = apply(character, {
@@ -183,10 +184,10 @@ test('sheet buttons submit effect selectors and typed Measured Sacrifice', async
 
 test('the resource display uses the saved backend balance and disables spending at zero', () => {
   const require = createRequire(import.meta.url);
-  const { apply } = require('../../crossworld_backend/src/modules/archipelago/characters/commands');
+  const { apply } = require(mernPath('src/modules/archipelago/characters/commands'));
   const {
     decorate,
-  } = require('../../crossworld_backend/src/modules/archipelago/characters/persistence');
+  } = require(mernPath('src/modules/archipelago/characters/persistence'));
   const { character } = build('tidecaller', 3);
   const { changes } = apply(character, {
     operationId: 'resource-display-test',
@@ -209,10 +210,10 @@ test('the resource display uses the saved backend balance and disables spending 
 
 test('serialized advancement balances keep created slots available to resource and casting controls', () => {
   const require = createRequire(import.meta.url);
-  const { apply } = require('../../crossworld_backend/src/modules/archipelago/characters/commands');
+  const { apply } = require(mernPath('src/modules/archipelago/characters/commands'));
   const {
     decorate,
-  } = require('../../crossworld_backend/src/modules/archipelago/characters/persistence');
+  } = require(mernPath('src/modules/archipelago/characters/persistence'));
   const { character, ledger } = build('tidecaller', 3);
   let current = character;
   for (const [type, payload] of [
@@ -1225,7 +1226,7 @@ for (const [callingId, pathId] of [
 test('print sheet includes saved combat, spells, gear, and notes without command history', () => {
   const fixture = build('doctor', 3, 'field-surgeon');
   const { build: buildCharacter, decorate } = createRequire(import.meta.url)(
-    '../../crossworld_backend/src/modules/archipelago/characters/persistence'
+    mernPath('src/modules/archipelago/characters/persistence')
   );
   const [firstLevel, ...additionalLevels] = fixture.ledger.levels;
   const character = decorate(buildCharacter({

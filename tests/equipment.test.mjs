@@ -1,3 +1,4 @@
+import { importMern, mernPath } from './support/mern-compatibility-path.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';
@@ -6,10 +7,10 @@ import { rolldown } from 'rolldown';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { build, rules } from '../../crossworld_backend/tests/helpers/phase2.mjs';
+const { build, rules } = await importMern('tests/helpers/phase2.mjs');
 const require = createRequire(import.meta.url);
-const persistence = require('../../crossworld_backend/src/modules/archipelago/characters/persistence');
-const equipment = require('../../crossworld_backend/src/modules/archipelago/equipment');
+const persistence = require(mernPath('src/modules/archipelago/characters/persistence'));
+const equipment = require(mernPath('src/modules/archipelago/equipment'));
 const root = fileURLToPath(new URL('..', import.meta.url));
 const output = path.join(root, '.test-cache/canonical-equipment.mjs');
 const bundle = await rolldown({ input: path.join(root, 'src/pages/Rules2024/PersistentEquipment.jsx'),

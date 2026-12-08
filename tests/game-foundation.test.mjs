@@ -1,3 +1,4 @@
+import { mernPath } from './support/mern-compatibility-path.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { appearanceLayers, defaultAppearance, facings } from '../src/game/scene/appearance.js';
@@ -8,7 +9,7 @@ import { creationWithLineage, hasLineageChoices, lineageFields } from '../src/ga
 const require = createRequire(import.meta.url);
 const { spells } = require('@crossworld/sanguine-engine/spells');
 const { feats, magicInitiateSpells } = require('@crossworld/sanguine-engine/feats');
-const { skills } = require('../../crossworld_backend/src/modules/archipelago/system/catalog');
+const { skills } = require(mernPath('src/modules/archipelago/system/catalog'));
 
 test('appearance renders eight distinct facings and resolves disguises and forms as visual layers', () => {
   assert.equal(facings.length, 8);
@@ -106,8 +107,8 @@ test('creator navigation has eight stages and routes validation errors to their 
 
 test('origin cards use the complete authoritative island roster and retain the Lilan ID', async () => {
   const { originGroups } = await import('../src/game/creator/originGroups.js');
-  const { origins } = require('../../crossworld_backend/src/modules/archipelago/characters/advancement/creation');
-  const world = require('../../crossworld_backend/src/modules/archipelago/system/blueprints/characters/origins');
+  const { origins } = require(mernPath('src/modules/archipelago/characters/advancement/creation'));
+  const world = require(mernPath('src/modules/archipelago/system/blueprints/characters/origins'));
   const { entries, islands } = originGroups(origins);
   assert.deepEqual(entries.map(({ id, name }) => [id, name]), [
     ['yuma-core', 'Yuma'], ['lilin-core', 'Lilan'], ['archipelago', 'The Archipelago'],

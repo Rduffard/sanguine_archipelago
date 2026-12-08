@@ -1,15 +1,16 @@
 // Browser acceptance adapter only. Uses the actual handlers/engine and in-memory
 // persistence. Never imports app.js, model.js, DB config, Mongoose or MongoDB.
+import { importMern, mernRoot } from './mern-compatibility-path.mjs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'vite';
 import react from '@vitejs/plugin-react';
-import { build } from '../../../crossworld_backend/tests/helpers/phase2.mjs';
-import { campaignStore } from '../../../crossworld_backend/tests/helpers/campaign-store.mjs';
+const { build } = await importMern('tests/helpers/phase2.mjs');
+const { campaignStore } = await importMern('tests/helpers/campaign-store.mjs');
 const front = fileURLToPath(new URL('../..', import.meta.url)),
-  back = path.join(front, '../crossworld_backend'),
+  back = mernRoot,
   require = createRequire(path.join(back, 'package.json'));
 const express = require('express'),
   rules = require(path.join(back, 'src/modules/archipelago/characters/persistence'));

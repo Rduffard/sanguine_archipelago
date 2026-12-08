@@ -1,11 +1,12 @@
 // Isolated local acceptance harness. Never imports app.js or its configured DB connection.
+import { mernRoot } from './mern-compatibility-path.mjs';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 import {createServer} from 'vite';
 import react from '@vitejs/plugin-react';
 const front=fileURLToPath(new URL('../..',import.meta.url));
-const back=path.join(front,'../crossworld_backend');
+const back=mernRoot;
 const require=createRequire(path.join(back,'package.json'));
 const uri=process.env.SA_PHASE2_TEST_MONGO_URI;
 if(!uri?.startsWith('mongodb://127.0.0.1:37027/sa_phase2_'))throw Error('Only an isolated local acceptance DB is permitted');

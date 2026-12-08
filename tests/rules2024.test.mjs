@@ -1,3 +1,4 @@
+import { importMern, mernPath } from './support/mern-compatibility-path.mjs';
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import React from "react";
@@ -6,9 +7,9 @@ import { rolldown } from "rolldown";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { build } from '../../crossworld_backend/tests/helpers/rules2024.mjs';
+const { build } = await importMern('tests/helpers/rules2024.mjs');
 const require = createRequire(import.meta.url);
-const engine = require("../../crossworld_backend/src/modules/archipelago/system/characterSystem");
+const engine = require(mernPath("src/modules/archipelago/system/characterSystem"));
 const rules = engine.blueprint;
 const root = fileURLToPath(new URL("..", import.meta.url));
 const output = path.join(root, ".test-cache/rules2024/views.mjs");
