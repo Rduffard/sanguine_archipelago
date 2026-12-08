@@ -70,7 +70,7 @@ export function AuthProvider({ children }) {
     const refresh = () => {
       if (!document.hidden) getSession().then(session => {
         if (active) setToken(session.token)
-      }).catch(() => {}).finally(() => {
+      }).catch(() => {
         if (active) setIsLoading(false)
       })
     }
@@ -86,7 +86,7 @@ export function AuthProvider({ children }) {
     if (!token) {
       setUser(null)
       setCharacters([])
-      setIsLoading(false)
+      if (!replacementIdentity) setIsLoading(false)
       return
     }
 
