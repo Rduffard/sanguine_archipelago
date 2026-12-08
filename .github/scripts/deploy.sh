@@ -4,7 +4,7 @@ set -euo pipefail
 release="$1"
 target="$DEPLOY_USER@$DEPLOY_HOST"
 root=/var/www/archipelago
-api=https://api.crossworldcreative.com/healthz
+api=https://api.crossworldcreative.com/archipelago/health/ready
 site=https://archipelago.crossworldcreative.com
 if ! curl -fsS --retry 2 --max-time 15 "$api" | jq -e '.status == "ready"' >/dev/null; then
   echo "::error::The public API failed its health check. The site release was not activated."
