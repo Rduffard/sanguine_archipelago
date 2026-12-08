@@ -1,5 +1,7 @@
 # React + Vite
 
+For frontend validation, deployment and engine dependency updates, see the [Crossworld deployment runbook](https://github.com/Rduffard/sanguine_engine/blob/main/DEPLOYMENT.md).
+
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
 Currently, two official plugins are available:

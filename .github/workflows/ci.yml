@@ -1,40 +1,79 @@
-name: Archipelago CI
+name: Archipelago CI and Deploy
 
 on:
   push:
     branches: [main]
   pull_request:
-  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: pipeline-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      VITE_API_BASE_URL: https://api.crossworldcreative.com
+      VITE_ENABLE_LINEAGE_CREATOR: 'true'
     steps:
       - uses: actions/checkout@v4
         with:
           path: archipelago
-      # Integration tests exercise the backend fixture builders from main.
+          persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: Rduffard/crossworld_backend_mern
           ref: refs/heads/main
-          path: crossworld_backend
+          path: crossworld_backend_mern
+          token: ${{ secrets.CROSSWORLD_REPO_READ_TOKEN || github.token }}
+          persist-credentials: false
+      - name: Validate Actions workflows
+        working-directory: archipelago
+        run: |
+          docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7 -color -shellcheck=
+          bash -n .github/scripts/deploy.sh
       - uses: actions/setup-node@v4
         with:
           node-version: '22.17.1'
-          cache: npm
-          cache-dependency-path: |
-            archipelago/package-lock.json
-            crossworld_backend/package-lock.json
-      - run: npm ci
-        working-directory: crossworld_backend
-      - run: npm ci
+          registry-url: https://npm.pkg.github.com
+          scope: '@rduffard'
+      - run: |
+          npm ci
+          npm ls @crossworld/sanguine-engine
+        working-directory: crossworld_backend_mern
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.CROSSWORLD_PACKAGE_READ_TOKEN || github.token }}
+      - run: |
+          npm ci
+          npm ls @crossworld/sanguine-engine
+        working-directory: archipelago
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.CROSSWORLD_PACKAGE_READ_TOKEN || github.token }}
+      - run: npm run lint
         working-directory: archipelago
       - run: npm test
         working-directory: archipelago
-      - run: npm run lint
-        working-directory: archipelago
       - run: npm run build
         working-directory: archipelago
-        env:
-          VITE_ENABLE_LINEAGE_CREATOR: 'true'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: archipelago-dist
+          path: archipelago/dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    uses: ./.github/workflows/deploy.yml
+    secrets:
+      VM_HOST: ${{ secrets.VM_HOST }}
+      VM_USER: ${{ secrets.VM_USER }}
+      VM_SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+      VM_KNOWN_HOSTS: ${{ secrets.VM_KNOWN_HOSTS }}
